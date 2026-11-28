@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
+import { isAccountUsable } from '../middlewares/auth';
 
 const signupSchema = z.object({
   firstName: z.string().min(2),
@@ -87,6 +88,11 @@ export const login = async (
     );
     if (!isPasswordValid) {
       throw new CustomError(401, 'Invalid email or password');
+    }
+
+    // Checked after the password so the response doesn't reveal which emails exist.
+    if (!isAccountUsable(user)) {
+      throw new CustomError(403, 'This account has been disabled');
     }
 
     const token = jwt.sign(

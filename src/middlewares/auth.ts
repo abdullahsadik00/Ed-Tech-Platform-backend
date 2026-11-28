@@ -18,6 +18,12 @@ declare global {
   }
 }
 
+const ACCOUNT_SELECT = { id: true, role: true, isActive: true, isBanned: true } as const;
+
+/** An account may sign in and use the API only while active and not banned. */
+export const isAccountUsable = (user: { isActive: boolean; isBanned: boolean }) =>
+  user.isActive && !user.isBanned;
+
 export const authenticate = async (
   req: Request,
   res: Response,
@@ -41,13 +47,15 @@ export const authenticate = async (
 
     const user = await prisma.user.findUnique({
       where: { id: decode.userId },
-      select: { id: true, role: true },
+      select: ACCOUNT_SELECT,
     });
 
-    if (!user) {
+    // Disabled or banned accounts lose access immediately, even with an
+    // unexpired token (SEC-04).
+    if (!user || !isAccountUsable(user)) {
       throw new CustomError(401, 'User not found');
     }
-    req.user = user;
+    req.user = { id: user.id, role: user.role };
     next();
   } catch (error) {
     next(new CustomError(401, 'Invalid token'));
@@ -71,9 +79,9 @@ export const optionalAuthenticate = async (
     ) as JWTPayload;
     const user = await prisma.user.findUnique({
       where: { id: decode.userId },
-      select: { id: true, role: true },
+      select: ACCOUNT_SELECT,
     });
-    if (user) req.user = user;
+    if (user && isAccountUsable(user)) req.user = { id: user.id, role: user.role };
   } catch {
     // Invalid or expired token: treat the request as anonymous.
   }
