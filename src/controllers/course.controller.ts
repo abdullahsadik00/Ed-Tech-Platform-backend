@@ -1,15 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { Prisma, Level } from '@prisma/client';
+import { Prisma, Level, EnrollmentStatus } from '@prisma/client';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
+import { httpsUrl } from '../utils/validation';
 
 const courseSchema = z.object({
   title: z.string().min(3),
   description: z.string().min(10),
   shortDescription: z.string().optional(),
-  thumbnail: z.string().url(),
-  previewVideo: z.string().url().optional(),
+  thumbnail: httpsUrl,
+  previewVideo: httpsUrl.optional(),
   price: z.number().min(0),
   currency: z.string().default('INR'),
   level: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'EXPERT']),
@@ -28,6 +29,9 @@ const courseSchema = z.object({
 });
 
 export const MAX_PAGE_SIZE = 50;
+
+// Enrollment statuses that grant access to a course's lesson content.
+const ENTITLED_STATUSES: EnrollmentStatus[] = ['ACTIVE', 'COMPLETED'];
 
 // Comma-separated list of positive integer ids, e.g. "1,4,7".
 const idList = z
@@ -271,7 +275,11 @@ export const getCourseById = async (
         instructor: {
           select: { id: true, firstName: true, lastName: true, bio: true },
         },
-        sections: { include: { subSections: true } },
+        // Curriculum order is `order`, with creation order (id) breaking ties (BUG-01).
+        sections: {
+          orderBy: [{ order: 'asc' }, { id: 'asc' }],
+          include: { subSections: { orderBy: [{ order: 'asc' }, { id: 'asc' }] } },
+        },
         tags: { include: { tag: true } },
         subjects: { include: { subject: true } },
         prerequisites: true,
@@ -292,15 +300,37 @@ export const getCourseById = async (
 
     // Drafts are visible only to their instructor and admins; everyone else
     // gets the same 404 as a missing course.
-    const canSeeDraft =
+    const isOwnerOrAdmin =
       req.user?.role === 'ADMIN' || req.user?.id === course?.instructorId;
-    if (!course || (!course.published && !canSeeDraft)) {
+    if (!course || (!course.published && !isOwnerOrAdmin)) {
       throw new CustomError(404, 'Course not found');
+    }
+
+    // Lesson media is only for people entitled to it (SEC-02). Everyone else
+    // gets the curriculum outline, plus media for lessons marked free.
+    let entitled = isOwnerOrAdmin;
+    if (!entitled && req.user) {
+      const enrollment = await prisma.enrollment.findUnique({
+        where: { userId_courseId: { userId: req.user.id, courseId: course.id } },
+        select: { status: true },
+      });
+      entitled = !!enrollment && ENTITLED_STATUSES.includes(enrollment.status);
     }
 
     res.json({
       success: true,
-      data: course,
+      data: {
+        ...course,
+        sections: course.sections.map((section) => ({
+          ...section,
+          subSections: section.subSections.map((lesson) => {
+            const locked = !entitled && !lesson.isFree && !section.isFree;
+            return locked
+              ? { ...lesson, content: null, downloadUrl: null, transcript: null, locked }
+              : { ...lesson, locked };
+          }),
+        })),
+      },
     });
   } catch (error) {
     next(error);

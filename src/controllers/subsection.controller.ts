@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
+import { httpsUrl } from '../utils/validation';
 
 const subSectionSchema = z.object({
   title: z.string().min(1),
@@ -12,7 +13,8 @@ const subSectionSchema = z.object({
   type: z
     .enum(['VIDEO', 'DOCUMENT', 'AUDIO', 'PRESENTATION', 'INTERACTIVE'])
     .default('VIDEO'),
-  content: z.string().min(1),
+  // Video/document URL rendered by the player; https only (SEC-01).
+  content: httpsUrl,
   duration: z.number().int().min(0),
   order: z.number().int().min(0),
   isFree: z.boolean().default(false),

@@ -9,6 +9,7 @@
     "start": "node dist/index.js",
     "postinstall": "prisma generate",
     "db:seed": "prisma db seed",
+    "report:unsafe-media": "ts-node scripts/report-unsafe-media.ts",
     "vercel-build": "prisma migrate deploy && prisma db seed && tsc",
     "test": "vitest run",
     "test:watch": "vitest"
