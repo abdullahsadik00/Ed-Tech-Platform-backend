@@ -527,6 +527,17 @@ model Session {
   @@index([expiresAt])
 }
 
+// Counters for rate limits shared by every API instance. On serverless, in-memory
+// counters are per instance and reset on cold start (SEC-07). `key` is
+// "<limiter>:<client key>"; expired rows are reused or swept.
+model RateLimitBucket {
+  key     String   @id
+  hits    Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
 model LoginHistory {
   id            Int      @id @default(autoincrement())
   ipAddress     String

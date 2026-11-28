@@ -16,11 +16,21 @@ export async function resetDb() {
 
 let counter = 0;
 
+let ipCounter = 0;
+/** A distinct client IP (via X-Forwarded-For; the app trusts one proxy hop). */
+export const clientIp = () => {
+  ipCounter += 1;
+  return `10.${(ipCounter >> 16) & 255}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
+};
+
 export async function signUp(role: 'STUDENT' | 'INSTRUCTOR' = 'STUDENT') {
   counter += 1;
   const email = `${role.toLowerCase()}${counter}@test.dev`;
+  // Each helper user signs up from its own client address, as distinct real users
+  // would, so the per-IP signup limit applies without throttling the whole suite.
   const res = await api()
     .post('/api/auth/signup')
+    .set('X-Forwarded-For', clientIp())
     .send({ firstName: 'Test', lastName: 'User', email, password: 'secret123', role });
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
   const { access, refresh } = sessionCookies(res);

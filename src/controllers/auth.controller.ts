@@ -80,6 +80,22 @@ async function startSession(req: Request, res: Response, userId: number) {
 
 // ---------- signup / login ----------
 
+// bcrypt hash of a random string nobody knows, compared against when the email is unknown.
+const DUMMY_PASSWORD_HASH = '$2a$10$kcAoDP/qDllxa4DYawGbzO/a4wWDrMOx1rtXxUZZBFEhL6ZOibJAm';
+
+/** Failed logins for existing accounts go to LoginHistory for review (SEC-07). */
+async function recordLoginFailure(req: Request, userId: number, reason: string) {
+  await prisma.loginHistory.create({
+    data: {
+      userId,
+      ipAddress: String(req.ip),
+      userAgent: req.headers['user-agent'] || '',
+      hasError: true,
+      failureReason: reason,
+    },
+  });
+}
+
 const signupSchema = z.object({
   firstName: z.string().min(2),
   lastName: z.string().min(2),
@@ -122,16 +138,21 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
 
     const user = await prisma.user.findUnique({ where: { email: validatedData.email } });
     if (!user) {
+      // Spend the same bcrypt time as a real check, so response timing doesn't
+      // reveal which emails have accounts (SEC-08).
+      await bcrypt.compare(validatedData.password, DUMMY_PASSWORD_HASH);
       throw new CustomError(401, 'Invalid email or password');
     }
 
     const isPasswordValid = await bcrypt.compare(validatedData.password, user.password);
     if (!isPasswordValid) {
+      await recordLoginFailure(req, user.id, 'invalid_password');
       throw new CustomError(401, 'Invalid email or password');
     }
 
     // Checked after the password so the response doesn't reveal which emails exist.
     if (!isAccountUsable(user)) {
+      await recordLoginFailure(req, user.id, 'account_disabled');
       throw new CustomError(403, 'This account has been disabled');
     }
 
