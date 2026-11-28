@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
+import { assertInTenant } from '../services/tenant.service';
 
 export const getCourseProgress = async (
   req: Request,
@@ -11,6 +12,7 @@ export const getCourseProgress = async (
     const courseId = Number(req.params.courseId);
     const userId = req.user!.id;
 
+    assertInTenant(await prisma.course.findUnique({ where: { id: courseId }, select: { organizationId: true } }), req);
     const enrollment = await prisma.enrollment.findUnique({
       where: { userId_courseId: { userId, courseId } },
     });
@@ -62,6 +64,7 @@ export const markSubSectionComplete = async (
     const subSectionId = Number(req.params.subSectionId);
     const userId = req.user!.id;
 
+    assertInTenant(await prisma.course.findUnique({ where: { id: courseId }, select: { organizationId: true } }), req);
     const enrollment = await prisma.enrollment.findUnique({
       where: { userId_courseId: { userId, courseId } },
     });

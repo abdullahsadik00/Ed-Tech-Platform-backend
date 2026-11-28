@@ -15,7 +15,8 @@ import {
   enrollInCourse,
   checkEnrollment,
 } from '../controllers/enrollment.controller';
-import { authenticate, optionalAuthenticate, requireRole } from '../middlewares/auth';
+import { authenticate, optionalAuthenticate } from '../middlewares/auth';
+import { requireAuthor } from '../services/tenant.service';
 
 const router = Router();
 validateIdParams(router, 'id', 'courseId');
@@ -24,7 +25,7 @@ router.get('/', getCourses);
 router.get(
   '/mine',
   authenticate,
-  requireRole('INSTRUCTOR', 'ADMIN'),
+  requireAuthor,
   getInstructorCourses
 );
 router.get('/:id', optionalAuthenticate, getCourseById);
@@ -32,26 +33,26 @@ router.get('/:id', optionalAuthenticate, getCourseById);
 router.post(
   '/',
   authenticate,
-  requireRole('INSTRUCTOR', 'ADMIN'),
+  requireAuthor,
   createCourse
 );
 router.put(
   '/:id',
   authenticate,
-  requireRole('INSTRUCTOR', 'ADMIN'),
+  requireAuthor,
   updateCourse
 );
 router.put(
   '/:id/publish',
   authenticate,
-  requireRole('INSTRUCTOR', 'ADMIN'),
+  requireAuthor,
   publishCourse
 );
 
 router.post(
   '/:courseId/sections',
   authenticate,
-  requireRole('INSTRUCTOR', 'ADMIN'),
+  requireAuthor,
   createSection
 );
 

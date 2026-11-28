@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
+import { assertInTenant, tenantWhere } from '../services/tenant.service';
 
 export const enrollInCourse = async (
   req: Request,
@@ -13,15 +14,16 @@ export const enrollInCourse = async (
     const userId = req.user!.id;
 
     const course = await prisma.course.findUnique({ where: { id: courseId } });
-    if (!course) throw new CustomError(404, 'Course not found');
-    if (!course.published) throw new CustomError(404, 'Course not found');
+    // An org course can only be joined from inside that org, by a member.
+    assertInTenant(course, req);
+    if (!course!.published) throw new CustomError(404, 'Course not found');
 
     const existing = await prisma.enrollment.findUnique({
       where: { userId_courseId: { userId, courseId } },
     });
     if (existing) throw new CustomError(409, 'You are already enrolled in this course');
 
-    if (Number(course.price) > 0) {
+    if (Number(course!.price) > 0) {
       throw new CustomError(402, 'This course requires payment. Payments are coming soon.');
     }
 
@@ -30,8 +32,9 @@ export const enrollInCourse = async (
         data: {
           userId,
           courseId,
-          price: course.price,
-          currency: course.currency,
+          price: course!.price,
+          currency: course!.currency,
+          organizationId: course!.organizationId,
         },
       }),
       prisma.courseProgress.upsert({
@@ -60,8 +63,9 @@ export const getMyEnrollments = async (
   try {
     const userId = req.user!.id;
 
+    // Only the current tenant's enrollments: the marketplace and each org are separate.
     const enrollments = await prisma.enrollment.findMany({
-      where: { userId, status: 'ACTIVE' },
+      where: { userId, status: 'ACTIVE', ...tenantWhere(req) },
       include: {
         course: {
           select: {
@@ -110,6 +114,7 @@ export const checkEnrollment = async (
     const courseId = Number(req.params.courseId);
     const userId = req.user!.id;
 
+    assertInTenant(await prisma.course.findUnique({ where: { id: courseId }, select: { organizationId: true } }), req);
     const enrollment = await prisma.enrollment.findUnique({
       where: { userId_courseId: { userId, courseId } },
     });

@@ -1,7 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import prisma from '../config/prisma';
+import { Request as Req } from 'express';
 import { CustomError } from '../utils/CustomError';
+import { assertInTenant, canManageCourse } from '../services/tenant.service';
 import { onlyProvided } from '../utils/validation';
 
 const sectionSchema = z.object({
@@ -14,17 +16,14 @@ const sectionSchema = z.object({
 
 const updateSectionSchema = sectionSchema.partial();
 
-async function assertInstructorOwnsCourse(
-  courseId: number,
-  userId: number,
-  userRole: string
-) {
+/** The course must be in the request's tenant, and the caller must be allowed to manage it. */
+async function assertCanManageCourse(courseId: number, req: Req) {
   const course = await prisma.course.findUnique({ where: { id: courseId } });
-  if (!course) throw new CustomError(404, 'Course not found');
-  if (userRole !== 'ADMIN' && course.instructorId !== userId) {
+  assertInTenant(course, req);
+  if (!canManageCourse(req, course!)) {
     throw new CustomError(403, 'You do not own this course');
   }
-  return course;
+  return course!;
 }
 
 export const createSection = async (
@@ -34,7 +33,7 @@ export const createSection = async (
 ) => {
   try {
     const courseId = Number(req.params.courseId);
-    await assertInstructorOwnsCourse(courseId, req.user!.id, req.user!.role);
+    await assertCanManageCourse(courseId, req);
 
     const data = sectionSchema.parse(req.body);
 
@@ -59,11 +58,7 @@ export const updateSection = async (
     const section = await prisma.section.findUnique({ where: { id } });
     if (!section) throw new CustomError(404, 'Section not found');
 
-    await assertInstructorOwnsCourse(
-      section.courseId,
-      req.user!.id,
-      req.user!.role
-    );
+    await assertCanManageCourse(section.courseId, req);
 
     const data = onlyProvided(updateSectionSchema.parse(req.body), req.body);
     const updated = await prisma.section.update({ where: { id }, data });
@@ -84,11 +79,7 @@ export const deleteSection = async (
     const section = await prisma.section.findUnique({ where: { id } });
     if (!section) throw new CustomError(404, 'Section not found');
 
-    await assertInstructorOwnsCourse(
-      section.courseId,
-      req.user!.id,
-      req.user!.role
-    );
+    await assertCanManageCourse(section.courseId, req);
 
     const subSectionIds = (
       await prisma.subSection.findMany({
