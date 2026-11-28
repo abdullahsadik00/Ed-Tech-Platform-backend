@@ -105,6 +105,7 @@ model User {
   supportTickets        SupportTicket[]
   loginHistory          LoginHistory[]
   deviceTokens          DeviceToken[]
+  sessions              Session[]
 }
 
 model Profile {
@@ -499,6 +500,31 @@ model TicketResponse {
   // Relations
   ticket   SupportTicket @relation(fields: [ticketId], references: [id])
   ticketId Int
+}
+
+// A signed-in device. The refresh cookie holds `<id>.<secret>`; only a SHA-256 hash
+// of the secret is stored. Rotating the refresh token replaces `refreshTokenHash` and
+// keeps the previous hash briefly, to tell a concurrent refresh from a replayed
+// (stolen) token. Revoking the row invalidates its access tokens immediately,
+// because every request checks the session (SEC-03).
+model Session {
+  id                   String    @id @default(cuid())
+  refreshTokenHash     String
+  previousTokenHash    String?
+  rotatedAt            DateTime?
+  userAgent            String?
+  ipAddress            String?
+  createdAt            DateTime  @default(now())
+  lastUsedAt           DateTime  @default(now())
+  expiresAt            DateTime
+  revokedAt            DateTime?
+  revokedReason        String?
+
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId Int
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model LoginHistory {

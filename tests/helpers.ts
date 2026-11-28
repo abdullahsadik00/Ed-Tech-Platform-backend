@@ -23,10 +23,32 @@ export async function signUp(role: 'STUDENT' | 'INSTRUCTOR' = 'STUDENT') {
     .post('/api/auth/signup')
     .send({ firstName: 'Test', lastName: 'User', email, password: 'secret123', role });
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
-  return { email, token: res.body.data.token as string, id: res.body.data.user.id as number };
+  const { access, refresh } = sessionCookies(res);
+  return { email, token: access, refreshToken: refresh, id: res.body.data.user.id as number };
 }
 
-export const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+type CookieResponse = { headers: Record<string, string | string[] | undefined> };
+
+/** Raw Set-Cookie headers of a response. */
+export function setCookies(res: CookieResponse): string[] {
+  const header = res.headers['set-cookie'];
+  return Array.isArray(header) ? header : header ? [header] : [];
+}
+
+/** Values of the access and refresh cookies set by a response ('' when absent or cleared). */
+export function sessionCookies(res: CookieResponse) {
+  const value = (name: string) => {
+    const cookie = setCookies(res).find((c) => c.startsWith(`${name}=`));
+    return cookie ? decodeURIComponent(cookie.split(';')[0].slice(name.length + 1)) : '';
+  };
+  return { access: value('access_token'), refresh: value('refresh_token') };
+}
+
+/** Authenticates a request the way the browser does: with the httpOnly access cookie. */
+export const auth = (accessToken: string) => ({ Cookie: `access_token=${accessToken}` });
+
+/** Sends the refresh cookie, as the browser does on /api/auth/* requests. */
+export const refreshCookie = (refreshToken: string) => ({ Cookie: `refresh_token=${refreshToken}` });
 
 export const validCourse = {
   title: 'Intro to Testing',

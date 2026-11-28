@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { api, auth, resetDb, signUp } from './helpers';
+import { api, auth, resetDb, sessionCookies, signUp } from './helpers';
 
 beforeAll(resetDb);
 
 describe('POST /api/auth/signup', () => {
-  it('creates a student by default and returns a token', async () => {
+  it('creates a student by default and starts a cookie session', async () => {
     const res = await api()
       .post('/api/auth/signup')
       .send({ firstName: 'Ada', lastName: 'Lovelace', email: 'ada@test.dev', password: 'secret123' });
@@ -12,7 +12,8 @@ describe('POST /api/auth/signup', () => {
     expect(res.status).toBe(201);
     expect(res.body.data.user).toMatchObject({ email: 'ada@test.dev', role: 'STUDENT' });
     expect(res.body.data.user).not.toHaveProperty('password');
-    expect(res.body.data.token).toEqual(expect.any(String));
+    expect(sessionCookies(res).access).toEqual(expect.any(String));
+    expect(sessionCookies(res).access).not.toBe('');
   });
 
   it('refuses to let anyone sign up as ADMIN', async () => {
@@ -48,7 +49,7 @@ describe('POST /api/auth/login', () => {
   it('logs in with the right password', async () => {
     const res = await api().post('/api/auth/login').send({ email: 'ada@test.dev', password: 'secret123' });
     expect(res.status).toBe(200);
-    expect(res.body.data.token).toEqual(expect.any(String));
+    expect(sessionCookies(res).access).not.toBe('');
   });
 
   it('gives the same 401 for a wrong password and an unknown email', async () => {

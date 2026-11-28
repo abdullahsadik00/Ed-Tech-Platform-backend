@@ -1,11 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
-import jwt from 'jsonwebtoken';
 import { CustomError } from '../utils/CustomError';
-import prisma from '../config/prisma';
-
-interface JWTPayload {
-  userId: number;
-}
+import { ACCESS_COOKIE, legacyBearerEnabled } from '../config/auth';
+import { resolveAccessToken, isAccountUsable } from '../services/session.service';
 
 declare global {
   namespace Express {
@@ -14,78 +10,65 @@ declare global {
         id: number;
         role: string;
       };
+      /** The session the request is authenticated with, when there is one. */
+      sessionId?: string;
     }
   }
 }
 
-const ACCOUNT_SELECT = { id: true, role: true, isActive: true, isBanned: true } as const;
+export { isAccountUsable };
 
-/** An account may sign in and use the API only while active and not banned. */
-export const isAccountUsable = (user: { isActive: boolean; isBanned: boolean }) =>
-  user.isActive && !user.isBanned;
+/**
+ * The only accepted token transports (SEC-06):
+ * - the httpOnly `access_token` cookie, and
+ * - `Authorization: Bearer`, during rollout only (LEGACY_BEARER_TOKEN=true).
+ * Tokens in the request body or in a raw Authorization header are ignored.
+ */
+function tokenFrom(req: Request): string | undefined {
+  const cookieToken = req.cookies?.[ACCESS_COOKIE];
+  if (typeof cookieToken === 'string' && cookieToken) return cookieToken;
+  const header = req.headers.authorization;
+  if (legacyBearerEnabled() && header?.startsWith('Bearer ')) return header.slice(7);
+  return undefined;
+}
 
-export const authenticate = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
+export const authenticate = async (req: Request, _res: Response, next: NextFunction) => {
   try {
-    const authHeader = req.headers.authorization;
-    const token =
-      req.cookies?.token ||
-      req.body?.token ||
-      (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : authHeader);
+    const token = tokenFrom(req);
+    if (!token) throw new CustomError(401, 'Authentication required');
 
-    if (!token) {
-      throw new CustomError(401, 'No token provided');
-    }
+    // Rejects bad signatures, expired tokens, revoked or expired sessions, and
+    // disabled accounts (SEC-03, SEC-04).
+    const resolved = await resolveAccessToken(token);
+    if (!resolved) throw new CustomError(401, 'Invalid or expired session');
 
-    const decode = jwt.verify(
-      token,
-      process.env.JWT_SECRET as string
-    ) as JWTPayload;
-
-    const user = await prisma.user.findUnique({
-      where: { id: decode.userId },
-      select: ACCOUNT_SELECT,
-    });
-
-    // Disabled or banned accounts lose access immediately, even with an
-    // unexpired token (SEC-04).
-    if (!user || !isAccountUsable(user)) {
-      throw new CustomError(401, 'User not found');
-    }
-    req.user = { id: user.id, role: user.role };
+    req.user = resolved.user;
+    req.sessionId = resolved.sessionId;
     next();
   } catch (error) {
-    next(new CustomError(401, 'Invalid token'));
+    // Database or other infrastructure errors stay 5xx, so outages don't look
+    // like authentication failures (TD-16).
+    next(error);
   }
 };
 
-// Like authenticate, but never rejects: sets req.user when a valid token is
+// Like authenticate, but never rejects: sets req.user when a valid session is
 // present and otherwise continues anonymously. For public routes whose response
 // depends on who is asking (e.g. drafts visible only to their instructor).
-export const optionalAuthenticate = async (
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader?.startsWith('Bearer ')) return next();
+export const optionalAuthenticate = async (req: Request, _res: Response, next: NextFunction) => {
   try {
-    const decode = jwt.verify(
-      authHeader.slice(7),
-      process.env.JWT_SECRET as string
-    ) as JWTPayload;
-    const user = await prisma.user.findUnique({
-      where: { id: decode.userId },
-      select: ACCOUNT_SELECT,
-    });
-    if (user && isAccountUsable(user)) req.user = { id: user.id, role: user.role };
-  } catch {
-    // Invalid or expired token: treat the request as anonymous.
+    const token = tokenFrom(req);
+    if (token) {
+      const resolved = await resolveAccessToken(token);
+      if (resolved) {
+        req.user = resolved.user;
+        req.sessionId = resolved.sessionId;
+      }
+    }
+    next();
+  } catch (error) {
+    next(error);
   }
-  next();
 };
 
 export const requireRole = (...roles: string[]) =>
