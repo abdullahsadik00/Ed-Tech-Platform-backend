@@ -190,7 +190,20 @@ async function enrollWithProgress(userId: number, course: Awaited<ReturnType<typ
   });
 }
 
+// The seed deletes and rebuilds the demo instructor's courses, including every
+// enrollment and progress row on them. `vercel-build` calls it on every deploy, so
+// on Vercel it only runs when the project explicitly opts in with DEMO_MODE=true
+// (SEC-12). Local `npm run db:seed` is unaffected.
+function seedAllowed(): boolean {
+  if (!process.env.VERCEL) return true;
+  return process.env.DEMO_MODE === 'true';
+}
+
 async function main() {
+  if (!seedAllowed()) {
+    console.log('Skipping demo seed: running on Vercel without DEMO_MODE=true.');
+    return;
+  }
   const instructor = await upsertUser('demo.instructor@example.com', 'Demo', 'Instructor', 'INSTRUCTOR');
   const student = await upsertUser('demo.student@example.com', 'Demo', 'Student', 'STUDENT');
 

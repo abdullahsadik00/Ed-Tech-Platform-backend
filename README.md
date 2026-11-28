@@ -13,10 +13,10 @@ Pairs with the [Ed-Tech Platform frontend](https://github.com/abdullahsadik00/Ed
 Runs on Vercel as a serverless Express function, with PostgreSQL on Neon. Each production deploy runs `vercel-build`:
 
 1. `prisma migrate deploy` applies pending migrations over the direct (unpooled) connection.
-2. `prisma db seed` (`prisma/seed.ts`) upserts the demo student and instructor and rebuilds the three demo courses.
+2. `prisma db seed` (`prisma/seed.ts`) upserts the demo student and instructor and rebuilds the three demo courses. **On Vercel this only happens when `DEMO_MODE=true`.** Without it the step is skipped, because the seed deletes all enrollments and progress on the demo courses. Set `DEMO_MODE=true` only on the public demo project, never on a database with real users.
 3. `tsc` builds the app.
 
-Production environment variables: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` (from the Neon integration), `JWT_SECRET`, and `CLIENT_URL` (comma-separated allowed origins).
+Production environment variables: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` (from the Neon integration), `JWT_SECRET`, and `CLIENT_URL` (comma-separated allowed origins), plus `DEMO_MODE=true` on the demo deployment only.
 
 ## Tech stack
 
