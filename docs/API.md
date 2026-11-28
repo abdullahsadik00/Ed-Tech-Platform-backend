@@ -6,7 +6,16 @@ All responses follow one of two shapes:
 - **Success:** `{ "success": true, "data": { ... } }`
 - **Error:** `{ "hasError": true, "message": "...", "errors": [] }`
 
-Protected routes require: `Authorization: Bearer <jwt_token>`
+**Authentication is cookie-based.** Login and signup set two httpOnly cookies; send them with every request (`credentials: 'include'`). The browser frontend calls the API same-origin through its `/api` rewrite.
+
+| Cookie | Lifetime | Attributes | Purpose |
+|---|---|---|---|
+| `access_token` | 15 min | HttpOnly, Secure (prod), SameSite=Lax, Path=/api | Authenticates requests; the session is checked on every request |
+| `refresh_token` | 30 days | HttpOnly, Secure (prod), SameSite=Strict, Path=/api/auth | Single use; exchanged at `POST /api/auth/refresh` for new cookies |
+
+`Authorization: Bearer` is accepted **only** while the server runs with `LEGACY_BEARER_TOKEN=true` (rollout window). Tokens in the request body or in a raw `Authorization` header are never accepted.
+
+**CSRF:** state-changing requests (`POST/PUT/PATCH/DELETE`) whose `Origin` isn't in `CLIENT_URL`, or that carry `Sec-Fetch-Site: cross-site`, are rejected with `403`.
 
 **Ids in paths** (`:id`, `:courseId`, `:sectionId`, `:subSectionId`) must be positive integers. Anything else returns `400` with `errors: [{ "field": "<param>", ... }]`.
 
@@ -20,53 +29,108 @@ Protected routes require: `Authorization: Bearer <jwt_token>`
 
 ### POST /api/auth/signup
 
-Register a new user.
+Creates a **student** account, starts a session (sets cookies) and emails a verification link. Rate limit: 10 per hour per IP.
 
 **Request body:**
 ```json
-{
-  "firstName": "Aanya",
-  "lastName": "Sharma",
-  "email": "aanya@example.com",
-  "password": "securePassword123",
-  "role": "STUDENT"
-}
+{ "firstName": "Aanya", "lastName": "Sharma", "email": "aanya@example.com", "password": "at-least-10-chars", "role": "STUDENT" }
 ```
+
+- `password`: 10+ characters, at most 72 bytes, and not in known breaches (Have I Been Pwned, k-anonymity; skipped if that service is unreachable).
+- `role`: optional, `STUDENT` (default) or `INSTRUCTOR`. **`INSTRUCTOR` does not grant the role.** It opens a pending instructor application for an admin to review. `ADMIN` is rejected.
 
 **Response 201:**
 ```json
 {
   "success": true,
   "data": {
-    "user": { "id": 1, "email": "aanya@example.com", "firstName": "Aanya", "role": "STUDENT" },
-    "token": "<jwt>"
+    "user": { "id": 1, "email": "aanya@example.com", "firstName": "Aanya", "lastName": "Sharma", "role": "STUDENT", "isEmailVerified": false },
+    "instructorApplication": { "status": "PENDING" }
   }
 }
 ```
+`instructorApplication` appears only when `role: "INSTRUCTOR"` was sent. With `LEGACY_BEARER_TOKEN=true`, `data.token` (24h) is also returned.
 
 ---
 
 ### POST /api/auth/login
 
-Login and receive a JWT.
+Starts a session (sets cookies). Response body as for signup (`user`, plus `token` in legacy mode).
 
-**Request body:**
-```json
-{ "email": "aanya@example.com", "password": "securePassword123" }
-```
+**Errors:**
+- `401` for a wrong email or password.
+- `403 "This account has been disabled"` when the password is correct but the account is banned or deactivated.
+- `429` after 10 failed attempts per account or 30 per IP in 15 minutes. Successful logins don't count.
 
-**Response 200:**
-```json
-{
-  "success": true,
-  "data": {
-    "user": { "id": 1, "email": "aanya@example.com", "firstName": "Aanya", "role": "STUDENT" },
-    "token": "<jwt>"
-  }
-}
-```
+Failed attempts on existing accounts are recorded in `LoginHistory` with a `failureReason`.
 
-**Errors:** `401` for a wrong email or password. `403 "This account has been disabled"` when the password is correct but the account is banned or deactivated. A disabled account's existing tokens are also rejected with `401` on every protected route.
+### GET /api/auth/me
+
+The signed-in user (`{ user }`). `401` without a valid session. The SPA calls this on load.
+
+### POST /api/auth/refresh
+
+Exchanges the `refresh_token` cookie for new `access_token` and `refresh_token` cookies (rotation). Returns `{ user }`.
+
+- Replaying an already-used refresh token after a 30-second grace window **revokes the session**, because it signals theft. Within the window (two tabs refreshing at once) a new access cookie is issued without rotating again.
+- `401` (and cleared cookies) when the token is missing, invalid, expired or revoked.
+- Rate limit: 30 per 15 minutes per session.
+
+### POST /api/auth/logout
+
+Revokes the current session and clears the cookies. Works with just the refresh cookie, e.g. after the access cookie expired.
+
+### POST /api/auth/logout-all
+
+Requires a session. Revokes every session of the user on all devices. Returns `{ revokedSessions }`.
+
+### POST /api/auth/forgot-password
+
+`{ "email": "..." }`. The same `200` response whether or not the account exists. Emails a single-use reset link (`<APP_URL>/reset-password?token=...`) valid for 30 minutes; a newer link invalidates older ones. `503` if no email provider is configured. Rate limit: 10 per hour per IP and 3 per hour per address.
+
+### POST /api/auth/reset-password
+
+`{ "token": "...", "password": "..." }`. Sets the new password (same policy as signup), signs out **every** session, and marks the email verified. `400` for an invalid, expired or used token.
+
+### POST /api/auth/password
+
+Requires a session. `{ "currentPassword": "...", "newPassword": "..." }`. `400` with `field: "currentPassword"` if it's wrong. On success, other sessions are signed out and the current one stays.
+
+### POST /api/auth/verify-email
+
+`{ "token": "..." }` from the verification email (valid 24 hours, single use). `400` if invalid or expired.
+
+### POST /api/auth/resend-verification
+
+Requires a session. Emails a new verification link, or returns `{ alreadyVerified: true }`. `503` if no email provider is configured.
+
+---
+
+## Instructor applications
+
+Accounts start as students. Teaching requires an approved application.
+
+### POST /api/instructor-applications
+
+Requires a session (student). `{ "motivation": "20–2000 chars", "expertise": "optional, ≤500 chars" }` → `201`.
+- `409` if the user already has a pending application.
+- `409` if the user is already an instructor or admin.
+
+### GET /api/instructor-applications/me
+
+The caller's most recent application (`status`, `reviewNote`, `reviewedAt`, …) or `null`.
+
+### GET /api/admin/instructor-applications  *(ADMIN)*
+
+Query: `status` (`PENDING` default \| `APPROVED` \| `REJECTED`), `page`, `limit` (≤ 50). Returns `{ items, pagination }`. Each item includes the applicant (`email`, `isEmailVerified`, …) and the reviewer.
+
+### POST /api/admin/instructor-applications/:id/approve | /reject  *(ADMIN)*
+
+Optional `{ "note": "..." }`. Approval promotes the applicant to `INSTRUCTOR` straight away (no re-login needed).
+- `409` if the application was already decided (concurrent decisions: one wins).
+- `404` if the application doesn't exist.
+
+The first admin is created out of band: `npm run admin:grant -- <email>`.
 
 ---
 
@@ -170,6 +234,8 @@ Course starts as DRAFT (`published: false`). Slug is auto-generated from title +
 ### PUT /api/courses/:id
 
 Update course details. Requires ownership (instructorId must match req.user.id) or ADMIN.
+
+`featured` can only be set by admins, on create or update; others get `403 "Only admins can feature courses"`.
 
 ---
 
@@ -343,6 +409,8 @@ Progress formula: `(completedSubSections / totalSubSections) * 100`
 | 402 | Payment Required | Course requires payment (Phase 1) |
 | 403 | Forbidden | Valid JWT but insufficient role or not the owner; or login to a disabled account |
 | 404 | Not Found | Resource does not exist |
+| 429 | Too Many Requests | Rate limit hit (auth endpoints); see `RateLimit` headers |
+| 503 | Service Unavailable | Email-dependent feature with no email provider configured |
 | 409 | Conflict | Duplicate enrollment (including concurrent attempts) or other unique-constraint conflict |
 | 413 | Payload Too Large | Request body over 100 KB |
 | 500 | Internal Server Error | Unexpected error — check server logs |

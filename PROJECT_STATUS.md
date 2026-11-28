@@ -1,9 +1,9 @@
 # Project Status: Backend
 
-**Last updated:** 2026-11-28 (after Phase 0) · **Assessed commit:** `4e28df2` + Phase 0 branch
+**Last updated:** 2026-11-28 (after Phase 1) · **Assessed commit:** `4e28df2` + Phase 0/1 branch
 **System-wide status, scores and roadmap** live in the frontend repo: `PROJECT_STATUS.md`, `docs/ENTERPRISE_READINESS.md`, `docs/ENTERPRISE_ROADMAP.md` and `docs/audit/`. This file tracks backend-specific status only.
 
-**Backend score:** 2.5 / 5 (confidence: high). **Security (system):** 1.0 → 2.0 / 5 once Phase 0 is merged.
+**Backend score:** 3.0 / 5 after Phase 1 (confidence: high). **Security (system):** 2.0, capped by SEC-20 (tenancy); all other audit Highs are closed.
 
 ## Phase 0 (on branch `claude/modest-galileo-v95hgu`, not yet merged)
 
@@ -26,20 +26,47 @@
 
 **Deploy note:** set `DEMO_MODE=true` on the public demo Vercel project if it should keep resetting demo data. Never set it where real users exist.
 
-## Open backend issues (Critical / High)
+## Phase 1 (on branch, not yet merged)
+
+| Commit | Change |
+|---|---|
+| `bc951cf` | httpOnly cookie sessions (`Session` table), refresh rotation with replay detection, `/auth/me`, `/refresh`, `/logout`, `/logout-all`, CSRF Origin check, HS256 pinned, `JWT_SECRET` ≥ 32, legacy Bearer behind `LEGACY_BEARER_TOKEN` |
+| `8fc499b` | Postgres-backed rate limits (login per account and IP, signup, refresh); failed-login audit; timing-safe unknown email |
+| `5f8d9b5` | Forgot/reset/change password, email verification, password policy and breach check, bcrypt 12 with upgrade; Resend mailer |
+| `561f053`, `6403852` | Instructor applications with admin review; signup always STUDENT; featuring admin-only; `npm run admin:grant` |
+
+**Tests executed 2026-11-28 (clean `npm ci`, Postgres 16):** `tsc` ✅ · audit gate ✅ · **125/125** ✅.
+
+**Breaking API change:** login/signup no longer return `token`, unless `LEGACY_BEARER_TOKEN=true`. Clients must send cookies (`credentials: 'include'`). Full details in `docs/API.md`; the rollout order is in the frontend repo's `PROJECT_STATUS.md`.
+
+**New env vars:**
+- `JWT_SECRET`: must be ≥ 32 characters, or the server won't start.
+- `APP_URL`: frontend URL for links in emails.
+- `RESEND_API_KEY`, `EMAIL_FROM`: the email provider.
+- `LEGACY_BEARER_TOKEN`: rollout window only.
+- `COOKIE_SECURE`, `TRUST_PROXY`, `PASSWORD_BREACH_CHECK`: optional overrides.
+
+See `.env.example`.
+
+**Migrations (all additive):**
+- `auth_sessions`
+- `rate_limit_buckets`
+- `email_verification_expiry`
+- `instructor_applications`: includes a hand-written partial unique index; see the note in `schema.prisma`.
+
+## Open backend issues
 
 | ID | Issue | Location |
 |---|---|---|
-| SEC-03 | Stateless 24h JWT; no refresh, revocation or logout endpoint | `src/controllers/auth.controller.ts` |
-| SEC-05 | Instructor self-signup; instructors can set `featured` | `src/controllers/auth.controller.ts:14`, `course.controller.ts` |
-| SEC-06 | Token accepted from body and raw header | `src/middlewares/auth.ts` |
-| SEC-07 | In-memory global rate limit only; failed logins not recorded | `src/app.ts` |
-| SEC-20 | No tenant model | `prisma/schema.prisma` |
+| SEC-20 | No tenant model (High for B2B) | `prisma/schema.prisma` |
+| SEC-13 | No audit log of privileged actions | — |
 | BUG-05 | Progress % stale after curriculum change; `completedAt` never set | `src/controllers/progress.controller.ts` |
 | BUG-06 | Unpublishing locks enrolled learners out | `src/controllers/course.controller.ts` |
+| — | Signup reveals whether an email is registered (kept for UX; rate limited) | `src/controllers/auth.controller.ts` |
 
 ## Change log
 | Date | Change | By |
 |---|---|---|
+| 2026-11-28 | Phase 1 identity hardening (5 commits); tests 64 → 125. | Claude Code |
 | 2026-11-28 | Phase 0 backend fixes (5 commits); tests 22 → 64. | Claude Code |
 | 2026-11-28 | Read-only assessment; CLAUDE.md and this file added. No application code changed. | Claude Code |
