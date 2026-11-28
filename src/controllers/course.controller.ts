@@ -27,6 +27,24 @@ const courseSchema = z.object({
   learningOutcomes: z.array(z.string()).optional(),
 });
 
+export const MAX_PAGE_SIZE = 50;
+
+// Comma-separated list of positive integer ids, e.g. "1,4,7".
+const idList = z
+  .string()
+  .regex(/^[1-9]\d{0,9}(,[1-9]\d{0,9})*$/, 'Must be a comma-separated list of ids')
+  .transform((s) => s.split(',').map(Number));
+
+const catalogQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(10),
+  level: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'EXPERT']).optional(),
+  featured: z.enum(['true', 'false']).optional(),
+  search: z.string().trim().max(100).optional(),
+  tags: idList.optional(),
+  subjects: idList.optional(),
+});
+
 function generateSlug(title: string): string {
   const base = title
     .toLowerCase()
@@ -109,15 +127,8 @@ export const getCourses = async (
   next: NextFunction
 ) => {
   try {
-    const {
-      page = 1,
-      limit = 10,
-      level,
-      featured,
-      search,
-      tags,
-      subjects,
-    } = req.query;
+    const { page, limit, level, featured, search, tags, subjects } =
+      catalogQuerySchema.parse(req.query);
 
     const where: Prisma.CourseWhereInput = {
       published: true,
@@ -125,24 +136,12 @@ export const getCourses = async (
       ...(featured && { featured: featured === 'true' }),
       ...(search && {
         OR: [
-          { title: { contains: search as string, mode: 'insensitive' as const } },
-          { description: { contains: search as string, mode: 'insensitive' as const } },
+          { title: { contains: search, mode: 'insensitive' as const } },
+          { description: { contains: search, mode: 'insensitive' as const } },
         ],
       }),
-      ...(tags && {
-        tags: {
-          some: {
-            tagId: { in: (tags as string).split(',').map(Number) },
-          },
-        },
-      }),
-      ...(subjects && {
-        subjects: {
-          some: {
-            subjectId: { in: (subjects as string).split(',').map(Number) },
-          },
-        },
-      }),
+      ...(tags && { tags: { some: { tagId: { in: tags } } } }),
+      ...(subjects && { subjects: { some: { subjectId: { in: subjects } } } }),
     };
 
     const courses = await prisma.course.findMany({

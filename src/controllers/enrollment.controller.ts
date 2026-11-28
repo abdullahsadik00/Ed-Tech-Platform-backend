@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { Prisma } from '@prisma/client';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
 
@@ -42,6 +43,11 @@ export const enrollInCourse = async (
 
     res.status(201).json({ success: true, data: enrollment });
   } catch (error) {
+    // Two concurrent requests can both pass the check above; the unique
+    // constraint on (userId, courseId) then rejects the second one.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      return next(new CustomError(409, 'You are already enrolled in this course'));
+    }
     next(error);
   }
 };
