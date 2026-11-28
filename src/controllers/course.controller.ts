@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { Prisma, Level, EnrollmentStatus } from '@prisma/client';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
-import { httpsUrl } from '../utils/validation';
+import { httpsUrl, onlyProvided } from '../utils/validation';
 
 const courseSchema = z.object({
   title: z.string().min(3),
@@ -197,7 +197,7 @@ export const updateCourse = async (
     }
 
     const updateSchema = courseSchema.partial().omit({ tags: true, subjects: true, prerequisites: true, requirements: true, learningOutcomes: true });
-    const data = updateSchema.parse(req.body);
+    const data = onlyProvided(updateSchema.parse(req.body), req.body);
     const updated = await prisma.course.update({ where: { id }, data });
 
     res.json({ success: true, data: updated });

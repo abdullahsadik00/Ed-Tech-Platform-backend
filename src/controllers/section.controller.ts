@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
+import { onlyProvided } from '../utils/validation';
 
 const sectionSchema = z.object({
   title: z.string().min(1),
@@ -64,7 +65,7 @@ export const updateSection = async (
       req.user!.role
     );
 
-    const data = updateSectionSchema.parse(req.body);
+    const data = onlyProvided(updateSectionSchema.parse(req.body), req.body);
     const updated = await prisma.section.update({ where: { id }, data });
 
     res.json({ success: true, data: updated });

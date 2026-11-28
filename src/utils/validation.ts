@@ -19,3 +19,16 @@ export const httpsUrl = z
       return false;
     }
   }, 'Must be an https:// URL');
+
+/**
+ * Keeps only the keys the client actually sent. Partial update schemas are built
+ * from create schemas that carry `.default()`s, and Zod 4 applies those defaults
+ * even inside `.partial()`. Without this, `PUT { title }` would silently reset
+ * fields such as `language` or `isFree` to their defaults.
+ */
+export function onlyProvided<T extends Record<string, unknown>>(parsed: T, body: unknown): Partial<T> {
+  const sent = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  return Object.fromEntries(
+    Object.entries(parsed).filter(([key]) => Object.prototype.hasOwnProperty.call(sent, key))
+  ) as Partial<T>;
+}
