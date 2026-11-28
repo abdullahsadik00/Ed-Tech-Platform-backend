@@ -114,7 +114,9 @@ const signupSchema = z.object({
   lastName: z.string().min(2),
   email: z.string().email(),
   password: newPasswordSchema,
-  // ADMIN is never self-assignable; admins are created out of band.
+  // Accounts are always created as STUDENT (SEC-05). `role: 'INSTRUCTOR'` is still
+  // accepted, so older clients keep working, but it opens an application for an
+  // admin to review instead of granting the role. ADMIN is never self-assignable.
   role: z.enum(['STUDENT', 'INSTRUCTOR']).default('STUDENT'),
 });
 
@@ -130,9 +132,17 @@ export const signUp = async (req: Request, res: Response, next: NextFunction) =>
     const breached = await breachedPasswordError(validatedData.password);
     if (breached) throw new CustomError(400, 'Validation failed', [breached]);
 
+    const { role: requestedRole, ...profile } = validatedData;
     const hashedPassword = await hashPassword(validatedData.password);
     const user = await prisma.user.create({
-      data: { ...validatedData, password: hashedPassword },
+      data: {
+        ...profile,
+        password: hashedPassword,
+        role: 'STUDENT',
+        ...(requestedRole === 'INSTRUCTOR' && {
+          instructorApplications: { create: { motivation: 'Requested at sign-up.' } },
+        }),
+      },
       select: PUBLIC_USER_SELECT,
     });
 
@@ -140,7 +150,14 @@ export const signUp = async (req: Request, res: Response, next: NextFunction) =>
     await sendEmailVerification(user);
 
     const extra = await startSession(req, res, user.id);
-    res.status(201).json({ success: true, data: { user, ...extra } });
+    res.status(201).json({
+      success: true,
+      data: {
+        user,
+        ...extra,
+        ...(requestedRole === 'INSTRUCTOR' && { instructorApplication: { status: 'PENDING' } }),
+      },
+    });
   } catch (error) {
     next(error);
   }

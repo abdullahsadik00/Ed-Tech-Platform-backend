@@ -49,6 +49,13 @@ const catalogQuerySchema = z.object({
   subjects: idList.optional(),
 });
 
+/** Featuring is curation, so only admins can set it, not the course's own instructor (SEC-05). */
+function assertMayFeature(req: Request) {
+  if (req.body && typeof req.body === 'object' && 'featured' in req.body && req.user?.role !== 'ADMIN') {
+    throw new CustomError(403, 'Only admins can feature courses');
+  }
+}
+
 function generateSlug(title: string): string {
   const base = title
     .toLowerCase()
@@ -67,6 +74,7 @@ export const createCourse = async (
       throw new CustomError(403, 'Only instructors can create courses');
     }
 
+    assertMayFeature(req);
     const validatedData = courseSchema.parse(req.body);
 
     const course = await prisma.course.create({
@@ -196,6 +204,7 @@ export const updateCourse = async (
       throw new CustomError(403, 'You do not own this course');
     }
 
+    assertMayFeature(req);
     const updateSchema = courseSchema.partial().omit({ tags: true, subjects: true, prerequisites: true, requirements: true, learningOutcomes: true });
     const data = onlyProvided(updateSchema.parse(req.body), req.body);
     const updated = await prisma.course.update({ where: { id }, data });

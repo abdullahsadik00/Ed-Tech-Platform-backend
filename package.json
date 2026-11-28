@@ -10,6 +10,7 @@
     "postinstall": "prisma generate",
     "db:seed": "prisma db seed",
     "report:unsafe-media": "ts-node scripts/report-unsafe-media.ts",
+    "admin:grant": "ts-node scripts/grant-admin.ts",
     "vercel-build": "prisma migrate deploy && prisma db seed && tsc",
     "test": "vitest run",
     "test:watch": "vitest"

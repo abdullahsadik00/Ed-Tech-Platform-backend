@@ -9,6 +9,7 @@ import { sectionRoutes } from './routes/section.routes';
 import { subSectionRoutes } from './routes/subsection.routes';
 import { enrollmentRoutes } from './routes/enrollment.routes';
 import { progressRoutes } from './routes/progress.routes';
+import { adminRoutes, instructorApplicationRoutes } from './routes/instructorApplication.routes';
 import { errorHandler } from './middlewares/errorHandler';
 import { notFoundHandler } from './middlewares/notFoundHandler';
 import { originCheck } from './middlewares/originCheck';
@@ -53,6 +54,8 @@ app.use('/api/sections', sectionRoutes);
 app.use('/api/subsections', subSectionRoutes);
 app.use('/api/enrollments', enrollmentRoutes);
 app.use('/api/progress', progressRoutes);
+app.use('/api/instructor-applications', instructorApplicationRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

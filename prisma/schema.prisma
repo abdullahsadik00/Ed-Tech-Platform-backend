@@ -109,6 +109,8 @@ model User {
   loginHistory          LoginHistory[]
   deviceTokens          DeviceToken[]
   sessions              Session[]
+  instructorApplications InstructorApplication[] @relation("ApplicantApplications")
+  reviewedApplications   InstructorApplication[] @relation("ReviewerApplications")
 }
 
 model Profile {
@@ -541,6 +543,30 @@ model RateLimitBucket {
   @@index([resetAt])
 }
 
+// A request to teach on the marketplace (SEC-05). Accounts are created as students;
+// an admin approves applications. At most one PENDING application per user, via the
+// partial unique index "InstructorApplication_one_pending_per_user" added by hand in
+// migration 20261128*_instructor_applications. Prisma can't model it: if a future
+// `migrate dev` generates a DROP INDEX for it, delete that line from the new migration.
+model InstructorApplication {
+  id          Int               @id @default(autoincrement())
+  status      ApplicationStatus @default(PENDING)
+  motivation  String            @db.Text
+  expertise   String?           @db.Text
+  reviewNote  String?           @db.Text
+  reviewedAt  DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  user         User  @relation("ApplicantApplications", fields: [userId], references: [id], onDelete: Cascade)
+  userId       Int
+  reviewedBy   User? @relation("ReviewerApplications", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedById Int?
+
+  @@index([status, createdAt])
+  @@index([userId])
+}
+
 model LoginHistory {
   id            Int      @id @default(autoincrement())
   ipAddress     String
@@ -673,6 +699,12 @@ enum Role {
   STUDENT
   MODERATOR
   SUPPORT
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 enum Gender {

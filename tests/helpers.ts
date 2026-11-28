@@ -34,7 +34,11 @@ export async function signUp(role: 'STUDENT' | 'INSTRUCTOR' = 'STUDENT') {
     .send({ firstName: 'Test', lastName: 'User', email, password: 'correct-horse-42', role });
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
   const { access, refresh } = sessionCookies(res);
-  return { email, token: access, refreshToken: refresh, id: res.body.data.user.id as number };
+  const id = res.body.data.user.id as number;
+  // Signup always creates a student (SEC-05). Instructors normally come from an
+  // approved application; tests set the role directly to get the same end state.
+  if (role === 'INSTRUCTOR') await prisma.user.update({ where: { id }, data: { role: 'INSTRUCTOR' } });
+  return { email, token: access, refreshToken: refresh, id };
 }
 
 type CookieResponse = { headers: Record<string, string | string[] | undefined> };
