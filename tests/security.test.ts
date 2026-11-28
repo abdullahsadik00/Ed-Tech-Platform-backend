@@ -140,7 +140,7 @@ describe('SEC-04: disabled and banned accounts', () => {
 
     await prisma.user.update({ where: { id: user.id }, data: flags });
 
-    const login = await api().post('/api/auth/login').send({ email: user.email, password: 'secret123' });
+    const login = await api().post('/api/auth/login').send({ email: user.email, password: 'correct-horse-42' });
     expect(login.status).toBe(403);
     expect(login.body.data).toBeUndefined();
     expect((await api().get('/api/enrollments/me').set(auth(user.token))).status).toBe(401);

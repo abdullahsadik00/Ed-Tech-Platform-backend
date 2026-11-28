@@ -31,7 +31,7 @@ export async function signUp(role: 'STUDENT' | 'INSTRUCTOR' = 'STUDENT') {
   const res = await api()
     .post('/api/auth/signup')
     .set('X-Forwarded-For', clientIp())
-    .send({ firstName: 'Test', lastName: 'User', email, password: 'secret123', role });
+    .send({ firstName: 'Test', lastName: 'User', email, password: 'correct-horse-42', role });
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
   const { access, refresh } = sessionCookies(res);
   return { email, token: access, refreshToken: refresh, id: res.body.data.user.id as number };

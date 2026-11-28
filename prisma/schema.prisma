@@ -82,7 +82,10 @@ model User {
   token                  String?   @unique
   resetPasswordToken     String?   @unique
   resetPasswordExpires   DateTime?
+  // resetPasswordToken and emailVerificationToken hold SHA-256 hashes of single-use
+  // tokens, never the tokens themselves (SEC-18).
   emailVerificationToken String?   @unique
+  emailVerificationExpires DateTime?
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 

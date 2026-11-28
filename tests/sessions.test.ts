@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 const login = (email: string, headers: Record<string, string> = {}) =>
-  api().post('/api/auth/login').set(headers).send({ email, password: 'secret123' });
+  api().post('/api/auth/login').set(headers).send({ email, password: 'correct-horse-42' });
 
 describe('session cookies (SEC-03)', () => {
   it('login sets httpOnly cookies and no token in the body', async () => {

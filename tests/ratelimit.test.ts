@@ -15,7 +15,7 @@ describe('login throttling (SEC-07)', () => {
       expect((await login(email, 'wrong-password')).status).toBe(401);
     }
     // Next attempt from yet another IP, even with the right password, is throttled.
-    const blocked = await login(email, 'secret123');
+    const blocked = await login(email, 'correct-horse-42');
     expect(blocked.status).toBe(429);
     expect(blocked.body).toMatchObject({ hasError: true, message: expect.stringMatching(/Too many attempts/) });
     expect(blocked.headers['ratelimit']).toBeDefined();
@@ -26,7 +26,7 @@ describe('login throttling (SEC-07)', () => {
     for (let i = 0; i < AUTH_LIMITS.loginPerEmail.limit; i++) {
       await login(i % 2 ? email.toUpperCase() : email, 'wrong-password');
     }
-    expect((await login(email, 'secret123')).status).toBe(429);
+    expect((await login(email, 'correct-horse-42')).status).toBe(429);
   });
 
   it('throttles one IP spraying many accounts', async () => {
@@ -42,7 +42,7 @@ describe('login throttling (SEC-07)', () => {
   it('does not count successful logins', async () => {
     const { email } = await signUp();
     for (let i = 0; i < AUTH_LIMITS.loginPerEmail.limit + 2; i++) {
-      expect((await login(email, 'secret123')).status).toBe(200);
+      expect((await login(email, 'correct-horse-42')).status).toBe(200);
     }
   });
 
@@ -59,11 +59,11 @@ describe('signup and refresh throttling', () => {
     const ip = '198.51.100.9';
     for (let i = 0; i < AUTH_LIMITS.signupPerIp.limit; i++) {
       const res = await api().post('/api/auth/signup').set('X-Forwarded-For', ip)
-        .send({ firstName: 'Rate', lastName: 'Limit', email: `rl${i}@test.dev`, password: 'secret123' });
+        .send({ firstName: 'Rate', lastName: 'Limit', email: `rl${i}@test.dev`, password: 'correct-horse-42' });
       expect(res.status).toBe(201);
     }
     const blocked = await api().post('/api/auth/signup').set('X-Forwarded-For', ip)
-      .send({ firstName: 'Rate', lastName: 'Limit', email: 'rl-extra@test.dev', password: 'secret123' });
+      .send({ firstName: 'Rate', lastName: 'Limit', email: 'rl-extra@test.dev', password: 'correct-horse-42' });
     expect(blocked.status).toBe(429);
   });
 
@@ -81,7 +81,7 @@ describe('failed-login audit trail', () => {
     const { email, id } = await signUp();
     await login(email, 'wrong-password');
     await prisma.user.update({ where: { id }, data: { isBanned: true } });
-    await login(email, 'secret123');
+    await login(email, 'correct-horse-42');
 
     const rows = await prisma.loginHistory.findMany({ where: { userId: id, hasError: true }, orderBy: { id: 'asc' } });
     expect(rows.map((r) => r.failureReason)).toEqual(['invalid_password', 'account_disabled']);
