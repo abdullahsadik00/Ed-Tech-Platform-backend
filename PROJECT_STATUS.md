@@ -9,11 +9,11 @@
 
 | Commit | Change |
 |---|---|
-| `f369dcb` | Id and catalog-query validation (400s instead of 500s), `limit ≤ 50`, Prisma/body-parser errors mapped to 404/409/400/413, enrollment race → 409 |
-| `1ffc159` | Banned and deactivated accounts blocked at login (403) and on every request (401) (SEC-04) |
-| `d7cdaa8` | https-only media URLs (SEC-01); lesson content gated by entitlement with a `locked` flag (SEC-02); curriculum ordered (BUG-01); read-only `npm run report:unsafe-media` |
-| `b094d09` | Demo seed on Vercel only when `DEMO_MODE=true` (SEC-12) |
-| `591889d` | express 4.22.3, jws 3.2.3, zod 4.6; partial updates keep unsent fields; CI `npm audit --audit-level=high` |
+| `e8ef1e0` | Id and catalog-query validation (400s instead of 500s), `limit ≤ 50`, Prisma/body-parser errors mapped to 404/409/400/413, enrollment race → 409 |
+| `69b031b` | Banned and deactivated accounts blocked at login (403) and on every request (401) (SEC-04) |
+| `cdcc0e2` | https-only media URLs (SEC-01); lesson content gated by entitlement with a `locked` flag (SEC-02); curriculum ordered (BUG-01); read-only `npm run report:unsafe-media` |
+| `13263db` | Demo seed on Vercel only when `DEMO_MODE=true` (SEC-12) |
+| `df5b9d4` | express 4.22.3, jws 3.2.3, zod 4.6; partial updates keep unsent fields; CI `npm audit --audit-level=high` |
 
 **Tests executed 2026-11-28 (clean `npm ci`, Postgres 16):** `tsc` ✅ · audit gate ✅ · **64/64** integration tests ✅ (was 22). The new security tests fail on the pre-Phase-0 code (16 of 20), so they guard real regressions.
 
@@ -30,10 +30,10 @@
 
 | Commit | Change |
 |---|---|
-| `bc951cf` | httpOnly cookie sessions (`Session` table), refresh rotation with replay detection, `/auth/me`, `/refresh`, `/logout`, `/logout-all`, CSRF Origin check, HS256 pinned, `JWT_SECRET` ≥ 32, legacy Bearer behind `LEGACY_BEARER_TOKEN` |
-| `8fc499b` | Postgres-backed rate limits (login per account and IP, signup, refresh); failed-login audit; timing-safe unknown email |
-| `5f8d9b5` | Forgot/reset/change password, email verification, password policy and breach check, bcrypt 12 with upgrade; Resend mailer |
-| `561f053`, `6403852` | Instructor applications with admin review; signup always STUDENT; featuring admin-only; `npm run admin:grant` |
+| `62a2011` | httpOnly cookie sessions (`Session` table), refresh rotation with replay detection, `/auth/me`, `/refresh`, `/logout`, `/logout-all`, CSRF Origin check, HS256 pinned, `JWT_SECRET` ≥ 32, legacy Bearer behind `LEGACY_BEARER_TOKEN` |
+| `5005704` | Postgres-backed rate limits (login per account and IP, signup, refresh); failed-login audit; timing-safe unknown email |
+| `9487ff3` | Forgot/reset/change password, email verification, password policy and breach check, bcrypt 12 with upgrade; Resend mailer |
+| `2795488`, `baa2123` | Instructor applications with admin review; signup always STUDENT; featuring admin-only; `npm run admin:grant` |
 
 **Tests executed 2026-11-28 (clean `npm ci`, Postgres 16):** `tsc` ✅ · audit gate ✅ · **125/125** ✅.
 
