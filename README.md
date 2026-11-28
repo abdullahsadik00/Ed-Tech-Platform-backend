@@ -115,6 +115,10 @@ Integration tests (Vitest + Supertest) call the real Express app against a real 
 - **Visibility:** drafts are hidden from the public catalog and from everyone except their instructor
 - **Enrollment:** free courses only, exactly once, no drafts
 - **Progress:** percentage tracking, idempotent completion, lessons from other courses rejected
+- **Security:** https-only media URLs (no `javascript:`/`data:`), lesson content withheld from users who aren't entitled, banned and deactivated accounts blocked at login and on every request
+- **Validation:** bad ids and catalog filters return 400 (not 500), page size capped at 50, malformed JSON is 400 and oversized bodies 413, concurrent enrollment is 409
+- **Updates:** partial `PUT`s leave unsent fields unchanged
+- **Ordering:** sections and lessons come back in curriculum order
 
 ```bash
 createdb edtech_test

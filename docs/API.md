@@ -8,6 +8,12 @@ All responses follow one of two shapes:
 
 Protected routes require: `Authorization: Bearer <jwt_token>`
 
+**Ids in paths** (`:id`, `:courseId`, `:sectionId`, `:subSectionId`) must be positive integers. Anything else returns `400` with `errors: [{ "field": "<param>", ... }]`.
+
+**Media URLs** (`content`, `thumbnail`, `previewVideo`) must be absolute `https://` URLs. Other schemes (`http:`, `javascript:`, `data:` …) return `400`.
+
+**Partial updates** (`PUT`) change only the fields sent. Omitted fields keep their stored values.
+
 ---
 
 ## Authentication
@@ -60,6 +66,8 @@ Login and receive a JWT.
 }
 ```
 
+**Errors:** `401` for a wrong email or password. `403 "This account has been disabled"` when the password is correct but the account is banned or deactivated. A disabled account's existing tokens are also rejected with `401` on every protected route.
+
 ---
 
 ## Courses
@@ -71,11 +79,14 @@ List all published courses. Public endpoint.
 **Query params:**
 | Param | Type | Description |
 |-------|------|-------------|
-| page | number | Page number (default: 1) |
-| limit | number | Results per page (default: 10) |
+| page | integer ≥ 1 | Page number (default: 1) |
+| limit | integer 1–50 | Results per page (default: 10, **max 50**) |
 | level | string | `BEGINNER` \| `INTERMEDIATE` \| `ADVANCED` \| `EXPERT` |
-| search | string | Full-text search on title + description |
-| featured | boolean | Filter featured courses |
+| search | string ≤ 100 chars | Case-insensitive match on title + description |
+| featured | `true` \| `false` | Filter featured courses |
+| tags, subjects | comma-separated ids | e.g. `tags=1,4` |
+
+Invalid values return `400` with the offending field in `errors[]`.
 
 **Response 200:**
 ```json
@@ -105,7 +116,11 @@ Instructor's own courses (all statuses including drafts). Requires `INSTRUCTOR` 
 
 ### GET /api/courses/:id
 
-Single course detail with full sections, subsections, reviews. Public endpoint.
+Single course detail with sections, lessons and reviews. Public endpoint; send the bearer token to get entitled content.
+
+- Sections and lessons are ordered by `order`, then creation order.
+- **Lesson content is gated.** `content`, `downloadUrl` and `transcript` are returned only to the course's instructor, admins, and users with an `ACTIVE` or `COMPLETED` enrollment, or for lessons whose lesson or section has `isFree: true`. For everyone else these fields are `null` and the lesson has `"locked": true`. Every lesson carries `locked`.
+- Drafts return `404` except to their instructor and admins.
 
 **Response 200:**
 ```json
@@ -117,7 +132,8 @@ Single course detail with full sections, subsections, reviews. Public endpoint.
       {
         "id": 1, "title": "Introduction", "order": 1,
         "subSections": [
-          { "id": 1, "title": "What is React?", "duration": 5, "order": 1 }
+          { "id": 1, "title": "What is React?", "duration": 5, "order": 1,
+            "type": "VIDEO", "isFree": false, "content": null, "locked": true }
         ]
       }
     ],
@@ -322,10 +338,11 @@ Progress formula: `(completedSubSections / totalSubSections) * 100`
 
 | Status | Code | Meaning |
 |--------|------|---------|
-| 400 | Bad Request | Zod validation failed — `errors[]` array has field details |
+| 400 | Bad Request | Validation failed (`errors[]` has field details), or malformed JSON body |
 | 401 | Unauthorized | Missing or invalid JWT token |
 | 402 | Payment Required | Course requires payment (Phase 1) |
-| 403 | Forbidden | Valid JWT but insufficient role |
+| 403 | Forbidden | Valid JWT but insufficient role or not the owner; or login to a disabled account |
 | 404 | Not Found | Resource does not exist |
-| 409 | Conflict | Duplicate enrollment attempt |
+| 409 | Conflict | Duplicate enrollment (including concurrent attempts) or other unique-constraint conflict |
+| 413 | Payload Too Large | Request body over 100 KB |
 | 500 | Internal Server Error | Unexpected error — check server logs |
