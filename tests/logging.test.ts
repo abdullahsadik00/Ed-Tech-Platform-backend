@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import request from 'supertest';
 import { Writable } from 'stream';
@@ -65,5 +65,23 @@ describe('structured request logs', () => {
     const { app, lines } = capture();
     await request(app).get('/boom');
     expect(lines.find((l) => (l.req as { path?: string })?.path === '/boom')?.level).toBe(50);
+  });
+});
+
+describe('readiness', () => {
+  it('/api/ready checks the database', async () => {
+    const res = await api().get('/api/ready');
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ status: 'ready', database: 'ok' });
+    expect(typeof res.body.data.latencyMs).toBe('number');
+  });
+
+  it('/api/ready answers 503 without leaking details when the database fails', async () => {
+    const prisma = (await import('../src/config/prisma')).default;
+    const spy = vi.spyOn(prisma, '$queryRaw').mockRejectedValueOnce(new Error('connect ECONNREFUSED db.internal:5432 password=hunter2'));
+    const res = await api().get('/api/ready');
+    spy.mockRestore();
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(res.body)).not.toMatch(/ECONNREFUSED|hunter2|db\.internal/);
   });
 });

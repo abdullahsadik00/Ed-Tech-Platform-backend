@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import { createHttpLogger } from './lib/logger';
+import prisma from './config/prisma';
 import { authRoutes } from './routes/auth.routes';
 import { courseRoutes } from './routes/course.routes';
 import { sectionRoutes } from './routes/section.routes';
@@ -58,6 +59,20 @@ app.use(limiter);
 
 app.get('/api/health', (_req, res) => {
   res.json({ success: true, data: { status: 'ok' } });
+});
+
+// Readiness: the API can serve requests only if the database answers. For uptime
+// monitors and deploy checks; /api/health above stays a cheap liveness probe.
+app.get('/api/ready', async (req, res) => {
+  const started = Date.now();
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ success: true, data: { status: 'ready', database: 'ok', latencyMs: Date.now() - started } });
+  } catch (err) {
+    req.log?.error({ err }, 'readiness check failed');
+    // No error detail in the response: it could reveal connection strings or hosts.
+    res.status(503).json({ hasError: true, message: 'Service unavailable', errors: [{ field: 'database', message: 'unreachable' }] });
+  }
 });
 
 app.use('/api/auth', authRoutes);

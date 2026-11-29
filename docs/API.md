@@ -25,6 +25,15 @@ All responses follow one of two shapes:
 
 ---
 
+## Health
+
+- `GET /api/health`: liveness. Always `200` while the process runs.
+- `GET /api/ready`: readiness. Runs `SELECT 1`; `200 { status: 'ready', database: 'ok', latencyMs }`, or `503` with no internal details. Point uptime monitors and deploy checks here.
+
+Every response carries `X-Request-Id`; quote it when reporting a problem.
+
+---
+
 ## Authentication
 
 ### POST /api/auth/signup
