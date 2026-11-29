@@ -13,6 +13,7 @@ import { adminRoutes, instructorApplicationRoutes } from './routes/instructorApp
 import { organizationRoutes, orgRoutes } from './routes/organization.routes';
 import { errorHandler } from './middlewares/errorHandler';
 import { notFoundHandler } from './middlewares/notFoundHandler';
+import { CustomError } from './utils/CustomError';
 import { originCheck } from './middlewares/originCheck';
 import { tenantContext } from './middlewares/tenant';
 
@@ -45,6 +46,10 @@ app.use(tenantContext);
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 200,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  // Same JSON error envelope as every other error (the default reply is plain text).
+  handler: (_req, _res, next) => next(new CustomError(429, 'Too many requests. Please slow down and try again shortly.')),
 });
 app.use(limiter);
 

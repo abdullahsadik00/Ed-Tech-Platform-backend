@@ -101,3 +101,15 @@ describe('concurrent enrollment', () => {
     expect(statuses.filter((s) => s === 409)).toHaveLength(4);
   });
 });
+
+describe('global rate limit', () => {
+  it('answers 429 in the standard JSON error envelope', async () => {
+    const ip = '192.0.2.77';
+    let last = await api().get('/api/health').set('X-Forwarded-For', ip);
+    for (let i = 0; i < 200 && last.status !== 429; i++) {
+      last = await api().get('/api/health').set('X-Forwarded-For', ip);
+    }
+    expect(last.status).toBe(429);
+    expect(last.body).toMatchObject({ hasError: true, message: expect.stringMatching(/Too many requests/) });
+  });
+});
