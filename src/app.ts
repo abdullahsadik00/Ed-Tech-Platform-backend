@@ -10,7 +10,7 @@ import { subSectionRoutes } from './routes/subsection.routes';
 import { enrollmentRoutes } from './routes/enrollment.routes';
 import { progressRoutes } from './routes/progress.routes';
 import { adminRoutes, instructorApplicationRoutes } from './routes/instructorApplication.routes';
-import { organizationRoutes, orgRoutes } from './routes/organization.routes';
+import { invitationRoutes, organizationRoutes, orgRoutes } from './routes/organization.routes';
 import { errorHandler } from './middlewares/errorHandler';
 import { notFoundHandler } from './middlewares/notFoundHandler';
 import { CustomError } from './utils/CustomError';
@@ -67,6 +67,7 @@ app.use('/api/instructor-applications', instructorApplicationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/organizations', organizationRoutes);
 app.use('/api/org', orgRoutes);
+app.use('/api/invitations', invitationRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

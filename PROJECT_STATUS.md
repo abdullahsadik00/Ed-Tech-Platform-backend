@@ -68,6 +68,12 @@ See `.env.example`.
 
 **Migration:** `multi_tenancy`, additive. Existing rows stay `organizationId = null`, which is the marketplace, so behaviour is unchanged.
 
+**Email invitations (done, backend):**
+- Single-use hashed tokens, valid 7 days; only the invited email can accept; same role rules as adding members; resend and revoke.
+- New `Invitation` model (additive migration).
+- Tests: `tests/invitations.test.ts` (13).
+- The frontend invite page is still to come.
+
 **Second isolation layer (done):** the Prisma tenant guard (`src/config/tenantGuard.ts`) with per-request `AsyncLocalStorage` context. It scopes Course, Enrollment, Section, SubSection, CourseProgress and SubSectionProgress, and refuses creates outside the tenant. Tests: `tests/tenantGuard.test.ts` (9).
 
 Mutation check:
@@ -77,7 +83,6 @@ Mutation check:
 Postgres RLS was evaluated and deferred, because the transaction pooler forces a per-query transaction under Prisma. See `docs/API.md`.
 
 **Not yet done:**
-- Email invitations (members must already have an account)
 - Guardian links
 - Seat licences, cohorts and org reports
 

@@ -59,7 +59,7 @@ export const listMembers = (organizationId: number) =>
 const PRIVILEGED: OrgRole[] = ['ORG_OWNER', 'ORG_ADMIN'];
 
 /** Only owners grant or remove owner/admin roles; admins manage teachers and learners. */
-function assertMayAssign(actor: TenantContext, role: OrgRole) {
+export function assertMayAssign(actor: TenantContext, role: OrgRole) {
   if (PRIVILEGED.includes(role) && actor.role !== 'ORG_OWNER') {
     throw new CustomError(403, 'Only organization owners can assign owner or admin roles');
   }

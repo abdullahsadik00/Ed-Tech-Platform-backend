@@ -118,6 +118,7 @@ model User {
   sessions              Session[]
   instructorApplications InstructorApplication[] @relation("ApplicantApplications")
   memberships            Membership[]
+  sentInvitations        Invitation[] @relation("InvitedBy")
   reviewedApplications   InstructorApplication[] @relation("ReviewerApplications")
 }
 
@@ -595,6 +596,7 @@ model Organization {
   memberships Membership[]
   courses     Course[]
   enrollments Enrollment[]
+  invitations Invitation[]
 }
 
 // A user's role in one organisation. Users can belong to several organisations.
@@ -613,6 +615,26 @@ model Membership {
 
   @@unique([userId, organizationId])
   @@index([organizationId, status])
+}
+
+// An emailed invitation to join an organisation. Single use; only a SHA-256 of
+// the token is stored. Only the account with the invited email can accept it.
+model Invitation {
+  id             Int       @id @default(autoincrement())
+  email          String
+  role           OrgRole   @default(LEARNER)
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId Int
+  invitedBy      User?        @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  invitedById    Int?
+
+  @@index([organizationId, email])
 }
 
 model LoginHistory {

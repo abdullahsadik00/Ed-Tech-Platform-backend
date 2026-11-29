@@ -10,6 +10,7 @@ import {
   myOrganizations,
   revokeMember,
 } from '../services/organization.service';
+import { acceptInvitation, inviteMember, listPendingInvitations, previewInvitation, revokeInvitation } from '../services/invitation.service';
 
 const handle = (fn: (req: Request) => Promise<unknown>, status = 200) =>
   async (req: Request, res: Response, next: NextFunction) => {
@@ -52,3 +53,19 @@ export const postMember = handle((req) => {
 export const patchMember = handle((req) => changeMemberRole(req.tenant!, Number(req.params.id), z.object({ role: roleSchema }).parse(req.body).role));
 /** DELETE /api/org/members/:id */
 export const deleteMember = handle((req) => revokeMember(req.tenant!, Number(req.params.id)));
+
+const tokenSchema = z.object({ token: z.string().min(20).max(200) });
+
+/** POST /api/org/invitations { email, role }: email an invitation (org owner/admin) */
+export const postInvitation = handle((req) => {
+  const { email, role } = z.object({ email: z.string().email(), role: roleSchema.default('LEARNER') }).parse(req.body);
+  return inviteMember(req.tenant!, req.user!.id, email, role);
+}, 201);
+/** GET /api/org/invitations: pending invitations (no tokens) */
+export const getInvitations = handle((req) => listPendingInvitations(req.tenant!.organizationId));
+/** DELETE /api/org/invitations/:id */
+export const deleteInvitation = handle((req) => revokeInvitation(req.tenant!, Number(req.params.id)));
+/** GET /api/invitations/preview?token=: org name, role and invited email, for the invite page */
+export const getInvitationPreview = handle((req) => previewInvitation(tokenSchema.parse(req.query).token));
+/** POST /api/invitations/accept { token }: join the organisation (signed in as the invited email) */
+export const postAcceptInvitation = handle((req) => acceptInvitation(req.user!.id, tokenSchema.parse(req.body).token));

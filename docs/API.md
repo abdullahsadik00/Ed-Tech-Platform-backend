@@ -177,6 +177,21 @@ Requires `X-Org-Id`, plus `ORG_OWNER` or `ORG_ADMIN`.
 
 Only owners can assign or change owner/admin roles (`403` otherwise). A membership id from another org answers `404`.
 
+### Invitations
+
+People without an account can be invited by email.
+- **Tokens:** single use, valid for 7 days. Only a SHA-256 of the token is stored.
+- **Who can accept:** only the account with the invited email address.
+- **Role rules:** the same as `POST /api/org/members`.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `POST /api/org/invitations { email, role }` | org owner/admin | Emails `<APP_URL>/invite?token=…`. Re-inviting replaces the earlier invitation. `409` if already a member; `503` if no email provider. |
+| `GET /api/org/invitations` | org owner/admin | Pending invitations (never tokens) |
+| `DELETE /api/org/invitations/:id` | org owner/admin | Revoke. Another org's id answers `404`. |
+| `GET /api/invitations/preview?token=` | anyone with the link | `{ organization: { name, type }, role, email, expiresAt }`, for the invite page |
+| `POST /api/invitations/accept { token }` | signed in | `403` if the account's email differs from the invitation; `404` for used, revoked or expired links. Creates or reactivates the membership with the invited role. |
+
 ### GET /api/admin/organizations · POST /api/admin/organizations  *(platform ADMIN)*
 `POST { name, slug, type, ownerEmail }` creates an organisation with an existing account as `ORG_OWNER`.
 - `type`: `SCHOOL` \| `UNIVERSITY` \| `COMPANY` \| `TRAINING_PROVIDER` \| `OTHER`.

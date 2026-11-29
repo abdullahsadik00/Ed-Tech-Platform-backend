@@ -5,7 +5,13 @@ import {
   getMyOrganizations,
   patchMember,
   postMember,
+  postInvitation,
+  getInvitations,
+  deleteInvitation,
+  getInvitationPreview,
+  postAcceptInvitation,
 } from '../controllers/organization.controller';
+import { passwordEmailLimiters } from '../middlewares/rateLimit';
 import { authenticate } from '../middlewares/auth';
 import { requireOrgRole } from '../middlewares/tenant';
 import { validateIdParams } from '../middlewares/validate';
@@ -22,3 +28,11 @@ orgRoutes.get('/members', getMembers);
 orgRoutes.post('/members', postMember);
 orgRoutes.patch('/members/:id', patchMember);
 orgRoutes.delete('/members/:id', deleteMember);
+orgRoutes.get('/invitations', getInvitations);
+orgRoutes.post('/invitations', passwordEmailLimiters[0], postInvitation);
+orgRoutes.delete('/invitations/:id', deleteInvitation);
+
+/** /api/invitations: for the person invited (token from the email). */
+export const invitationRoutes = Router();
+invitationRoutes.get('/preview', passwordEmailLimiters[0], getInvitationPreview);
+invitationRoutes.post('/accept', authenticate, passwordEmailLimiters[0], postAcceptInvitation);
