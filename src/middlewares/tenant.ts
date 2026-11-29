@@ -5,6 +5,7 @@ import { CustomError } from '../utils/CustomError';
 import { ACCESS_COOKIE, legacyBearerEnabled } from '../config/auth';
 import { resolveAccessToken } from '../services/session.service';
 import { parseId } from './validate';
+import { runWithDbContext } from '../lib/requestContext';
 
 export const TENANT_HEADER = 'x-org-id';
 
@@ -45,7 +46,8 @@ export const tenantContext = async (req: Request, _res: Response, next: NextFunc
     const raw = req.get(TENANT_HEADER);
     if (raw === undefined || raw === '') {
       req.tenant = null;
-      return next();
+      // Marketplace context: the database guard limits tenant-owned models to marketplace rows.
+      return runWithDbContext({ organizationId: null }, () => next());
     }
     const organizationId = parseId(raw);
     if (organizationId === null) {
@@ -63,7 +65,8 @@ export const tenantContext = async (req: Request, _res: Response, next: NextFunc
     if (!membership || membership.status !== 'ACTIVE') throw new CustomError(404, 'Organization not found');
 
     req.tenant = { organizationId, role: membership.role };
-    next();
+    // The rest of the request runs with the verified tenant, enforced by the database guard.
+    runWithDbContext({ organizationId }, () => next());
   } catch (error) {
     next(error);
   }

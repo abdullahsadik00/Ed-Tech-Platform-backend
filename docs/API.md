@@ -149,6 +149,14 @@ Tenant scoping applies to courses, curriculum, enrollments and progress:
 - New courses take the tenant from the header. An `organizationId` in the body is ignored.
 - The catalog, `/api/courses/mine` and `/api/enrollments/me` list only the current tenant's data.
 
+**Defence in depth.** Isolation is enforced twice:
+1. **Service layer:** central scoping helpers (`src/services/tenant.service.ts`).
+2. **Database client:** a Prisma extension (`src/config/tenantGuard.ts`) adds the tenant condition to every query on `Course`, `Enrollment`, `Section`, `SubSection`, `CourseProgress` and `SubSectionProgress` during a request, and rejects creates outside the tenant.
+
+Each layer alone passes the full isolation matrix.
+
+Postgres row-level security was evaluated and not adopted for now: Neon's transaction pooler forces a per-query transaction under Prisma (double round trips), which doesn't compose with interactive or batch transactions.
+
 **Roles.** `User.role` is the *platform* role. Organisation roles live on memberships:
 
 | Org role | Can |

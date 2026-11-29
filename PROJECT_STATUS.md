@@ -68,8 +68,15 @@ See `.env.example`.
 
 **Migration:** `multi_tenancy`, additive. Existing rows stay `organizationId = null`, which is the marketplace, so behaviour is unchanged.
 
+**Second isolation layer (done):** the Prisma tenant guard (`src/config/tenantGuard.ts`) with per-request `AsyncLocalStorage` context. It scopes Course, Enrollment, Section, SubSection, CourseProgress and SubSectionProgress, and refuses creates outside the tenant. Tests: `tests/tenantGuard.test.ts` (9).
+
+Mutation check:
+- Service-layer filters disabled: the isolation matrix still passes **34/34** on the guard alone.
+- Both layers disabled: it fails.
+
+Postgres RLS was evaluated and deferred, because the transaction pooler forces a per-query transaction under Prisma. See `docs/API.md`.
+
 **Not yet done:**
-- Postgres RLS as a second isolation layer
 - Email invitations (members must already have an account)
 - Guardian links
 - Seat licences, cohorts and org reports

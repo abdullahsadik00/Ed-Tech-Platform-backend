@@ -1,5 +1,5 @@
 import { OrgRole, OrganizationType, Prisma } from '@prisma/client';
-import prisma from '../config/prisma';
+import prisma, { DbTransaction } from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
 import { TenantContext } from '../middlewares/tenant';
 
@@ -66,7 +66,7 @@ function assertMayAssign(actor: TenantContext, role: OrgRole) {
 }
 
 /** Fails if the change would leave the organisation without an active owner. */
-async function assertKeepsAnOwner(tx: Prisma.TransactionClient, organizationId: number, membershipId: number) {
+async function assertKeepsAnOwner(tx: DbTransaction, organizationId: number, membershipId: number) {
   const owners = await tx.membership.count({ where: { organizationId, role: 'ORG_OWNER', status: 'ACTIVE', id: { not: membershipId } } });
   if (owners === 0) throw new CustomError(409, 'An organization must keep at least one owner');
 }
@@ -91,7 +91,7 @@ export async function addMember(actor: TenantContext, email: string, role: OrgRo
 }
 
 /** Loads a membership of the actor's organisation; another org's id is "not found". */
-async function membershipInOrg(tx: Prisma.TransactionClient, actor: TenantContext, membershipId: number) {
+async function membershipInOrg(tx: DbTransaction, actor: TenantContext, membershipId: number) {
   const membership = await tx.membership.findUnique({ where: { id: membershipId } });
   if (!membership || membership.organizationId !== actor.organizationId || membership.status !== 'ACTIVE') {
     throw new CustomError(404, 'Member not found');
