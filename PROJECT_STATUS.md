@@ -68,6 +68,13 @@ See `.env.example`.
 
 **Migration:** `multi_tenancy`, additive. Existing rows stay `organizationId = null`, which is the marketplace, so behaviour is unchanged.
 
+**Structured logging (done):** pino/pino-http JSON logs.
+- One line per request: request id, method, path, status, latency, user and org.
+- `X-Request-Id` is returned on every response, and a safe upstream id is reused.
+- Cookies, `Authorization`, `Set-Cookie`, password and token fields are redacted. Query strings are never logged.
+- Unexpected errors are logged with the request id.
+- Tests: `tests/logging.test.ts` (4).
+
 **Audit log (done, SEC-13):**
 - Append-only `AuditLog`, with a trigger blocking updates and no foreign keys, so it survives deletions.
 - Records org, membership, invitation, instructor-review, course publish/feature, password and logout-all events, and `admin:grant`.

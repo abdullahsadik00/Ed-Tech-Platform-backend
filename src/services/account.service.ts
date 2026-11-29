@@ -1,3 +1,4 @@
+import { logger } from '../lib/logger';
 import crypto from 'crypto';
 import prisma from '../config/prisma';
 import { appUrl, getMailer } from '../lib/mailer';
@@ -19,7 +20,7 @@ async function deliver(to: string, subject: string, text: string) {
     return true;
   } catch (error) {
     // Never log the message body: it contains a single-use token.
-    console.error(`Email delivery failed: ${(error as Error).message}`);
+    logger.error({ err: (error as Error).message }, 'email delivery failed');
     return false;
   }
 }

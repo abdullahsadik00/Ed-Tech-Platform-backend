@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
+import { createHttpLogger } from './lib/logger';
 import { authRoutes } from './routes/auth.routes';
 import { courseRoutes } from './routes/course.routes';
 import { sectionRoutes } from './routes/section.routes';
@@ -29,6 +30,8 @@ export const allowedOrigins = (process.env.CLIENT_URL || 'http://localhost:5173'
   .map((o) => o.trim())
   .filter(Boolean);
 
+// First, so every request (including rejected ones) gets a request id and a log line.
+app.use(createHttpLogger());
 app.use(helmet());
 app.use(
   cors({

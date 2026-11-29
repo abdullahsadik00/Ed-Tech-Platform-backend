@@ -1,3 +1,4 @@
+import { logger } from '../lib/logger';
 import { Request } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from '../config/prisma';
@@ -55,7 +56,7 @@ export async function audit(req: Request | null, event: AuditEvent, actorId?: nu
       },
     });
   } catch (error) {
-    console.error(`Audit log write failed for ${event.action}: ${(error as Error).message}`);
+    logger.error({ action: event.action, err: (error as Error).message }, 'audit log write failed');
   }
 }
 

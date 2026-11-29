@@ -1,3 +1,4 @@
+import { logger } from '../lib/logger';
 import crypto from 'crypto';
 import { OrgRole } from '@prisma/client';
 import prisma from '../config/prisma';
@@ -59,7 +60,7 @@ export async function inviteMember(actor: TenantContext, inviterId: number, rawE
     });
   } catch (error) {
     // Never log the message: it contains the token.
-    console.error(`Invitation email failed: ${(error as Error).message}`);
+    logger.error({ err: (error as Error).message }, 'invitation email failed');
     throw new CustomError(502, 'The invitation was created but the email could not be sent. Please try again.');
   }
   return invitation;
