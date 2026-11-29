@@ -54,7 +54,27 @@ See `.env.example`.
 - `email_verification_expiry`
 - `instructor_applications`: includes a hand-written partial unique index; see the note in `schema.prisma`.
 
-## Open backend issues
+## Phase 2, step 1: tenancy foundation (branch `feature/multi-tenancy`, stacked on `feature/enterprise-hardening`)
+
+| Commit | Change |
+|---|---|
+| `9c49708` | `Organization`, `Membership` (org roles), nullable `organizationId` on Course and Enrollment (`RESTRICT` on delete); verified `X-Org-Id` tenant context; tenant-scoped courses, curriculum, enrollment and progress |
+| `7095f89` | Org management endpoints; 34-case cross-tenant isolation matrix |
+| `dbb47f3` | Global rate limit answers in the JSON envelope |
+
+**Tests executed 2026-11-29:**
+- **Integration:** **160/160**, including the isolation matrix. Mutation check: removing tenant filters fails 4 (listing) and 13 (single course) tests.
+- **Browser e2e** through the prod-like stack: tenancy **14/14**, Phase 1 regression **18/18**.
+
+**Migration:** `multi_tenancy`, additive. Existing rows stay `organizationId = null`, which is the marketplace, so behaviour is unchanged.
+
+**Not yet done:**
+- Postgres RLS as a second isolation layer
+- Email invitations (members must already have an account)
+- Guardian links
+- Seat licences, cohorts and org reports
+
+
 
 | ID | Issue | Location |
 |---|---|---|
