@@ -105,11 +105,12 @@ export function changeMemberRole(actor: TenantContext, membershipId: number, rol
     assertMayAssign(actor, membership.role); // changing an owner/admin needs an owner
     assertMayAssign(actor, role);
     if (membership.role === 'ORG_OWNER' && role !== 'ORG_OWNER') await assertKeepsAnOwner(tx, actor.organizationId, membershipId);
-    return tx.membership.update({
+    const updated = await tx.membership.update({
       where: { id: membershipId },
       data: { role },
       select: { id: true, role: true, user: { select: MEMBER_USER_SELECT } },
     });
+    return { ...updated, previousRole: membership.role };
   });
 }
 
@@ -119,6 +120,6 @@ export function revokeMember(actor: TenantContext, membershipId: number) {
     assertMayAssign(actor, membership.role);
     if (membership.role === 'ORG_OWNER') await assertKeepsAnOwner(tx, actor.organizationId, membershipId);
     await tx.membership.update({ where: { id: membershipId }, data: { status: 'REVOKED', revokedAt: new Date() } });
-    return { id: membershipId, revoked: true };
+    return { id: membershipId, revoked: true, userId: membership.userId, role: membership.role };
   });
 }

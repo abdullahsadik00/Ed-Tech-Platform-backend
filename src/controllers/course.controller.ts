@@ -4,6 +4,7 @@ import { Prisma, Level, EnrollmentStatus } from '@prisma/client';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
 import { httpsUrl, onlyProvided } from '../utils/validation';
+import { audit } from '../services/audit.service';
 import { assertInTenant, canAuthor, canManageCourse, isOrgManager, tenantOrgId, tenantWhere } from '../services/tenant.service';
 
 const courseSchema = z.object({
@@ -213,6 +214,9 @@ export const updateCourse = async (
     const updateSchema = courseSchema.partial().omit({ tags: true, subjects: true, prerequisites: true, requirements: true, learningOutcomes: true });
     const data = onlyProvided(updateSchema.parse(req.body), req.body);
     const updated = await prisma.course.update({ where: { id }, data });
+    if ('featured' in data && data.featured !== course!.featured) {
+      await audit(req, { action: 'course.featured_changed', entityType: 'Course', entityId: id, metadata: { featured: updated.featured } });
+    }
 
     res.json({ success: true, data: updated });
   } catch (error) {
@@ -249,6 +253,7 @@ export const publishCourse = async (
       },
     });
 
+    await audit(req, { action: updated.published ? 'course.published' : 'course.unpublished', entityType: 'Course', entityId: id });
     res.json({ success: true, data: updated });
   } catch (error) {
     next(error);

@@ -35,6 +35,7 @@ import {
   sessionIdFromRefreshToken,
   signAccessToken,
 } from '../services/session.service';
+import { audit } from '../services/audit.service';
 
 const PUBLIC_USER_SELECT = {
   id: true,
@@ -268,6 +269,7 @@ export const logoutAll = async (req: Request, res: Response, next: NextFunction)
   try {
     const revoked = await revokeAllSessions(req.user!.id, 'logout_all');
     clearSessionCookies(res);
+    await audit(req, { action: 'auth.logout_all', entityType: 'User', entityId: req.user!.id, organizationId: null, metadata: { revokedSessions: revoked } });
     res.json({ success: true, data: { revokedSessions: revoked } });
   } catch (error) {
     next(error);
@@ -330,6 +332,8 @@ export const resetPassword = async (req: Request, res: Response, next: NextFunct
         data: { revokedAt: new Date(), revokedReason: 'password_reset' },
       }),
     ]);
+    // No signed-in actor here: the reset link proved ownership of the account.
+    await audit(null, { action: 'auth.password_reset', entityType: 'User', entityId: user.id, organizationId: null }, user.id);
     res.json({ success: true, data: { message: 'Your password has been reset. Please log in.' } });
   } catch (error) {
     next(error);
@@ -357,6 +361,7 @@ export const changePassword = async (req: Request, res: Response, next: NextFunc
         data: { revokedAt: new Date(), revokedReason: 'password_changed' },
       }),
     ]);
+    await audit(req, { action: 'auth.password_changed', entityType: 'User', entityId: user.id, organizationId: null });
     res.json({ success: true, data: { message: 'Password updated. Other devices have been signed out.' } });
   } catch (error) {
     next(error);

@@ -201,6 +201,26 @@ People without an account can be invited by email.
 
 ---
 
+## Audit log
+
+An append-only record of privileged and security-relevant actions (who, what, which entity, which org, IP, user agent, when). Recorded actions:
+- **Organisations:** org created.
+- **Members:** added, role changed (from → to), revoked.
+- **Invitations:** created, revoked, accepted.
+- **Instructor applications:** approved or rejected.
+- **Courses:** published or unpublished, featuring changed.
+- **Accounts:** password changed or reset, logout on all devices.
+- **Operator scripts:** `admin:grant` role grants.
+
+Entries never contain passwords or tokens. A database trigger rejects updates. A failed audit write is reported to the server log and never fails the user's action.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/admin/audit-logs?action=&actorId=&organizationId=&page=&limit=` | platform ADMIN | Every entry, newest first, `limit` ≤ 50 |
+| `GET /api/org/audit-logs?action=&actorId=&page=&limit=` | org owner/admin | The current organisation only, whatever `organizationId` is passed |
+
+---
+
 ## Courses
 
 ### GET /api/courses

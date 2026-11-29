@@ -68,6 +68,12 @@ See `.env.example`.
 
 **Migration:** `multi_tenancy`, additive. Existing rows stay `organizationId = null`, which is the marketplace, so behaviour is unchanged.
 
+**Audit log (done, SEC-13):**
+- Append-only `AuditLog`, with a trigger blocking updates and no foreign keys, so it survives deletions.
+- Records org, membership, invitation, instructor-review, course publish/feature, password and logout-all events, and `admin:grant`.
+- Admin and org-scoped read endpoints.
+- Tests: `tests/audit.test.ts` (12).
+
 **Email invitations (done, backend):**
 - Single-use hashed tokens, valid 7 days; only the invited email can accept; same role rules as adding members; resend and revoke.
 - New `Invitation` model (additive migration).
@@ -91,7 +97,7 @@ Postgres RLS was evaluated and deferred, because the transaction pooler forces a
 | ID | Issue | Location |
 |---|---|---|
 | SEC-20 | No tenant model (High for B2B) | `prisma/schema.prisma` |
-| SEC-13 | No audit log of privileged actions | — |
+| SEC-13 | Audit log: done on `feature/multi-tenancy` (append-only, admin and org views) | — |
 | BUG-05 | Progress % stale after curriculum change; `completedAt` never set | `src/controllers/progress.controller.ts` |
 | BUG-06 | Unpublishing locks enrolled learners out | `src/controllers/course.controller.ts` |
 | — | Signup reveals whether an email is registered (kept for UX; rate limited) | `src/controllers/auth.controller.ts` |

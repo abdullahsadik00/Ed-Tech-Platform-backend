@@ -7,6 +7,7 @@ import {
   reviewApplication,
   submitApplication,
 } from '../services/instructorApplication.service';
+import { audit } from '../services/audit.service';
 
 const applySchema = z.object({
   motivation: z.string().trim().min(20, 'Tell us a little more (at least 20 characters)').max(2000),
@@ -55,6 +56,13 @@ const review = (decision: 'APPROVED' | 'REJECTED') =>
     try {
       const { note } = reviewSchema.parse(req.body ?? {});
       const application = await reviewApplication(Number(req.params.id), req.user!.id, decision, note);
+      await audit(req, {
+        action: decision === 'APPROVED' ? 'instructor_application.approved' : 'instructor_application.rejected',
+        entityType: 'InstructorApplication',
+        entityId: application.id,
+        organizationId: null,
+        metadata: { applicantId: application.userId },
+      });
       res.json({ success: true, data: application });
     } catch (error) {
       next(error);

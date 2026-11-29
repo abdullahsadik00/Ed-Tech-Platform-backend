@@ -10,6 +10,7 @@ import {
   myOrganizations,
   revokeMember,
 } from '../services/organization.service';
+import { audit } from '../services/audit.service';
 import { acceptInvitation, inviteMember, listPendingInvitations, previewInvitation, revokeInvitation } from '../services/invitation.service';
 
 const handle = (fn: (req: Request) => Promise<unknown>, status = 200) =>
@@ -34,7 +35,12 @@ const pageSchema = z.object({
 const roleSchema = z.enum(['ORG_OWNER', 'ORG_ADMIN', 'TEACHER', 'LEARNER']);
 
 /** POST /api/admin/organizations (platform ADMIN) */
-export const adminCreateOrganization = handle((req) => createOrganization(createSchema.parse(req.body)), 201);
+export const adminCreateOrganization = handle(async (req) => {
+  const input = createSchema.parse(req.body);
+  const org = await createOrganization(input);
+  await audit(req, { action: 'organization.created', entityType: 'Organization', entityId: org.id, organizationId: org.id, metadata: { slug: org.slug, ownerEmail: input.ownerEmail } });
+  return org;
+}, 201);
 /** GET /api/admin/organizations (platform ADMIN) */
 export const adminListOrganizations = handle((req) => {
   const { page, limit } = pageSchema.parse(req.query);
@@ -45,27 +51,47 @@ export const getMyOrganizations = handle((req) => myOrganizations(req.user!.id))
 /** GET /api/org/members (org owner/admin, X-Org-Id) */
 export const getMembers = handle((req) => listMembers(req.tenant!.organizationId));
 /** POST /api/org/members { email, role } */
-export const postMember = handle((req) => {
+export const postMember = handle(async (req) => {
   const { email, role } = z.object({ email: z.string().email(), role: roleSchema.default('LEARNER') }).parse(req.body);
-  return addMember(req.tenant!, email, role);
+  const member = await addMember(req.tenant!, email, role);
+  await audit(req, { action: 'membership.added', entityType: 'Membership', entityId: member.id, metadata: { userId: member.user.id, role } });
+  return member;
 }, 201);
 /** PATCH /api/org/members/:id { role } */
-export const patchMember = handle((req) => changeMemberRole(req.tenant!, Number(req.params.id), z.object({ role: roleSchema }).parse(req.body).role));
+export const patchMember = handle(async (req) => {
+  const { previousRole, ...member } = await changeMemberRole(req.tenant!, Number(req.params.id), z.object({ role: roleSchema }).parse(req.body).role);
+  await audit(req, { action: 'membership.role_changed', entityType: 'Membership', entityId: member.id, metadata: { userId: member.user.id, from: previousRole, to: member.role } });
+  return member;
+});
 /** DELETE /api/org/members/:id */
-export const deleteMember = handle((req) => revokeMember(req.tenant!, Number(req.params.id)));
+export const deleteMember = handle(async (req) => {
+  const { userId, role, ...result } = await revokeMember(req.tenant!, Number(req.params.id));
+  await audit(req, { action: 'membership.revoked', entityType: 'Membership', entityId: result.id, metadata: { userId, role } });
+  return result;
+});
 
 const tokenSchema = z.object({ token: z.string().min(20).max(200) });
 
 /** POST /api/org/invitations { email, role }: email an invitation (org owner/admin) */
-export const postInvitation = handle((req) => {
+export const postInvitation = handle(async (req) => {
   const { email, role } = z.object({ email: z.string().email(), role: roleSchema.default('LEARNER') }).parse(req.body);
-  return inviteMember(req.tenant!, req.user!.id, email, role);
+  const invitation = await inviteMember(req.tenant!, req.user!.id, email, role);
+  await audit(req, { action: 'invitation.created', entityType: 'Invitation', entityId: invitation.id, metadata: { email: invitation.email, role } });
+  return invitation;
 }, 201);
 /** GET /api/org/invitations: pending invitations (no tokens) */
 export const getInvitations = handle((req) => listPendingInvitations(req.tenant!.organizationId));
 /** DELETE /api/org/invitations/:id */
-export const deleteInvitation = handle((req) => revokeInvitation(req.tenant!, Number(req.params.id)));
+export const deleteInvitation = handle(async (req) => {
+  const result = await revokeInvitation(req.tenant!, Number(req.params.id));
+  await audit(req, { action: 'invitation.revoked', entityType: 'Invitation', entityId: result.id });
+  return result;
+});
 /** GET /api/invitations/preview?token=: org name, role and invited email, for the invite page */
 export const getInvitationPreview = handle((req) => previewInvitation(tokenSchema.parse(req.query).token));
 /** POST /api/invitations/accept { token }: join the organisation (signed in as the invited email) */
-export const postAcceptInvitation = handle((req) => acceptInvitation(req.user!.id, tokenSchema.parse(req.body).token));
+export const postAcceptInvitation = handle(async (req) => {
+  const result = await acceptInvitation(req.user!.id, tokenSchema.parse(req.body).token);
+  await audit(req, { action: 'invitation.accepted', entityType: 'Organization', entityId: result.organization.id, organizationId: result.organization.id, metadata: { role: result.role } });
+  return result;
+});

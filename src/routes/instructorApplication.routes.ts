@@ -3,6 +3,7 @@ import { apply, myApplication, adminApprove, adminList, adminReject } from '../c
 import { authenticate, requireRole } from '../middlewares/auth';
 import { validateIdParams } from '../middlewares/validate';
 import { adminCreateOrganization, adminListOrganizations } from '../controllers/organization.controller';
+import { adminAuditLogs } from '../controllers/audit.controller';
 
 export const instructorApplicationRoutes = Router();
 instructorApplicationRoutes.post('/', authenticate, apply);
@@ -17,3 +18,4 @@ adminRoutes.post('/instructor-applications/:id/approve', adminApprove);
 adminRoutes.post('/instructor-applications/:id/reject', adminReject);
 adminRoutes.get('/organizations', adminListOrganizations);
 adminRoutes.post('/organizations', adminCreateOrganization);
+adminRoutes.get('/audit-logs', adminAuditLogs);

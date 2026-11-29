@@ -12,6 +12,7 @@ import {
   postAcceptInvitation,
 } from '../controllers/organization.controller';
 import { passwordEmailLimiters } from '../middlewares/rateLimit';
+import { orgAuditLogs } from '../controllers/audit.controller';
 import { authenticate } from '../middlewares/auth';
 import { requireOrgRole } from '../middlewares/tenant';
 import { validateIdParams } from '../middlewares/validate';
@@ -28,6 +29,7 @@ orgRoutes.get('/members', getMembers);
 orgRoutes.post('/members', postMember);
 orgRoutes.patch('/members/:id', patchMember);
 orgRoutes.delete('/members/:id', deleteMember);
+orgRoutes.get('/audit-logs', orgAuditLogs);
 orgRoutes.get('/invitations', getInvitations);
 orgRoutes.post('/invitations', passwordEmailLimiters[0], postInvitation);
 orgRoutes.delete('/invitations/:id', deleteInvitation);

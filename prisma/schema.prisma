@@ -637,6 +637,27 @@ model Invitation {
   @@index([organizationId, email])
 }
 
+// Append-only record of privileged and security-relevant actions (SEC-13).
+// actorId and organizationId are plain ids, not foreign keys: the log must outlive
+// the rows it describes and must never block deletions. A trigger in the migration
+// rejects UPDATEs; DELETE stays possible for a retention policy.
+model AuditLog {
+  id             Int      @id @default(autoincrement())
+  action         String
+  entityType     String
+  entityId       String?
+  actorId        Int?
+  organizationId Int?
+  ipAddress      String?
+  userAgent      String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+}
+
 model LoginHistory {
   id            Int      @id @default(autoincrement())
   ipAddress     String
