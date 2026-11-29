@@ -141,3 +141,13 @@ describe('accepting invitations', () => {
     expect(await prisma.membership.findUniqueOrThrow({ where: { id: m.id } })).toMatchObject({ status: 'ACTIVE', role: 'TEACHER' });
   });
 });
+
+describe('invitation rate limits', () => {
+  it('a whole class on one network can open and accept invitations', async () => {
+    const ip = '198.51.100.40';
+    for (let i = 0; i < 25; i++) {
+      const res = await api().get('/api/invitations/preview?token=' + 'y'.repeat(43)).set('X-Forwarded-For', ip);
+      expect(res.status).toBe(404); // not 429: invitation links have their own, larger budget
+    }
+  });
+});

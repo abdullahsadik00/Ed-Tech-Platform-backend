@@ -11,7 +11,7 @@ import {
   getInvitationPreview,
   postAcceptInvitation,
 } from '../controllers/organization.controller';
-import { passwordEmailLimiters } from '../middlewares/rateLimit';
+import { invitationTokenLimiter, passwordEmailLimiters } from '../middlewares/rateLimit';
 import { orgAuditLogs } from '../controllers/audit.controller';
 import { authenticate } from '../middlewares/auth';
 import { requireOrgRole } from '../middlewares/tenant';
@@ -36,5 +36,5 @@ orgRoutes.delete('/invitations/:id', deleteInvitation);
 
 /** /api/invitations: for the person invited (token from the email). */
 export const invitationRoutes = Router();
-invitationRoutes.get('/preview', passwordEmailLimiters[0], getInvitationPreview);
-invitationRoutes.post('/accept', authenticate, passwordEmailLimiters[0], postAcceptInvitation);
+invitationRoutes.get('/preview', invitationTokenLimiter, getInvitationPreview);
+invitationRoutes.post('/accept', authenticate, invitationTokenLimiter, postAcceptInvitation);
