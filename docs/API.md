@@ -400,6 +400,21 @@ Delete section and cascade-delete all its subsections.
 
 ---
 
+### PUT /api/courses/:courseId/sections/order
+
+Reorder all of a course's sections in one transaction. Course owner, or an org owner or admin for org courses.
+
+**Request body:** every section id of the course, exactly once, in the new order.
+```json
+{ "ids": [12, 10, 11] }
+```
+
+**Response:** `{ "success": true, "data": [{ "id": 12, "order": 0 }, { "id": 10, "order": 1 }, { "id": 11, "order": 2 }] }`
+
+**Errors:** `400` if an id is missing, repeated or belongs to another course (nothing is changed); `403` not your course; `404` course not found in the current organisation.
+
+---
+
 ### POST /api/sections/:sectionId/subsections
 
 Add a video lesson to a section.
@@ -430,6 +445,12 @@ Update subsection fields.
 ### DELETE /api/subsections/:id
 
 Delete subsection.
+
+---
+
+### PUT /api/sections/:sectionId/subsections/order
+
+Reorder all lessons of a section in one transaction. Same body, response and errors as the section reorder above, with lesson ids.
 
 ---
 

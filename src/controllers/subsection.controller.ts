@@ -5,6 +5,7 @@ import { Request as Req } from 'express';
 import { CustomError } from '../utils/CustomError';
 import { assertInTenant, canManageCourse } from '../services/tenant.service';
 import { httpsUrl, onlyProvided } from '../utils/validation';
+import { assertSameIds, reorderSchema } from '../services/curriculum.service';
 
 const subSectionSchema = z.object({
   title: z.string().min(1),
@@ -103,6 +104,31 @@ export const deleteSubSection = async (
     ]);
 
     res.json({ success: true, data: { id } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PUT /api/sections/:sectionId/subsections/order  { ids: number[] }
+ * Sets every lesson's position in the section in one transaction.
+ */
+export const reorderSubSections = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const sectionId = Number(req.params.sectionId);
+    await assertCanManageSection(sectionId, req);
+    const { ids } = reorderSchema.parse(req.body);
+
+    const lessons = await prisma.$transaction(async (tx) => {
+      const current = await tx.subSection.findMany({ where: { sectionId }, select: { id: true } });
+      assertSameIds(ids, current.map((l) => l.id), 'lesson of the section');
+      for (const [order, id] of ids.entries()) {
+        await tx.subSection.update({ where: { id }, data: { order } });
+      }
+      return tx.subSection.findMany({ where: { sectionId }, orderBy: { order: 'asc' }, select: { id: true, order: true } });
+    });
+
+    res.json({ success: true, data: lessons });
   } catch (error) {
     next(error);
   }

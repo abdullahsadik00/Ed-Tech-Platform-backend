@@ -10,6 +10,7 @@ import {
 } from '../controllers/course.controller';
 import {
   createSection,
+  reorderSections,
 } from '../controllers/section.controller';
 import {
   enrollInCourse,
@@ -54,6 +55,13 @@ router.post(
   authenticate,
   requireAuthor,
   createSection
+);
+
+router.put(
+  '/:courseId/sections/order',
+  authenticate,
+  requireAuthor,
+  reorderSections
 );
 
 router.post('/:courseId/enroll', authenticate, enrollInCourse);

@@ -5,6 +5,7 @@ import { Request as Req } from 'express';
 import { CustomError } from '../utils/CustomError';
 import { assertInTenant, canManageCourse } from '../services/tenant.service';
 import { onlyProvided } from '../utils/validation';
+import { assertSameIds, reorderSchema } from '../services/curriculum.service';
 
 const sectionSchema = z.object({
   title: z.string().min(1),
@@ -102,6 +103,33 @@ export const deleteSection = async (
     ]);
 
     res.json({ success: true, data: { id } });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PUT /api/courses/:courseId/sections/order  { ids: number[] }
+ * Sets every section's position in one transaction, so the curriculum is never
+ * left half-reordered. The id check runs inside the transaction too, so a section
+ * added or removed concurrently makes the request fail rather than mis-order.
+ */
+export const reorderSections = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const courseId = Number(req.params.courseId);
+    await assertCanManageCourse(courseId, req);
+    const { ids } = reorderSchema.parse(req.body);
+
+    const sections = await prisma.$transaction(async (tx) => {
+      const current = await tx.section.findMany({ where: { courseId }, select: { id: true } });
+      assertSameIds(ids, current.map((s) => s.id), 'section of the course');
+      for (const [order, id] of ids.entries()) {
+        await tx.section.update({ where: { id }, data: { order } });
+      }
+      return tx.section.findMany({ where: { courseId }, orderBy: { order: 'asc' }, select: { id: true, order: true } });
+    });
+
+    res.json({ success: true, data: sections });
   } catch (error) {
     next(error);
   }
