@@ -25,6 +25,15 @@ All responses follow one of two shapes:
 
 ---
 
+## Health
+
+- `GET /api/health`: liveness. Always `200` while the process runs.
+- `GET /api/ready`: readiness. Runs `SELECT 1`; `200 { status: 'ready', database: 'ok', latencyMs }`, or `503` with no internal details. Point uptime monitors and deploy checks here.
+
+Every response carries `X-Request-Id`; quote it when reporting a problem.
+
+---
+
 ## Authentication
 
 ### POST /api/auth/signup
@@ -131,6 +140,93 @@ Optional `{ "note": "..." }`. Approval promotes the applicant to `INSTRUCTOR` st
 - `404` if the application doesn't exist.
 
 The first admin is created out of band: `npm run admin:grant -- <email>`.
+
+---
+
+## Organisations (multi-tenancy)
+
+Every request runs in a **tenant context**:
+- **No `X-Org-Id` header:** the public **marketplace** (courses with no organisation).
+- **`X-Org-Id: <id>`:** that **organisation**, but only if the signed-in user has an **active membership**.
+  - Malformed header: `400`.
+  - No session: `401`.
+  - Not a member, or no such org: `404 "Organization not found"`. The two are indistinguishable.
+  - Platform admins get no implicit access.
+
+Tenant scoping applies to courses, curriculum, enrollments and progress:
+- A course outside the current tenant answers `404`, exactly like a missing one.
+- New courses take the tenant from the header. An `organizationId` in the body is ignored.
+- The catalog, `/api/courses/mine` and `/api/enrollments/me` list only the current tenant's data.
+
+**Defence in depth.** Isolation is enforced twice:
+1. **Service layer:** central scoping helpers (`src/services/tenant.service.ts`).
+2. **Database client:** a Prisma extension (`src/config/tenantGuard.ts`) adds the tenant condition to every query on `Course`, `Enrollment`, `Section`, `SubSection`, `CourseProgress` and `SubSectionProgress` during a request, and rejects creates outside the tenant.
+
+Each layer alone passes the full isolation matrix.
+
+Postgres row-level security was evaluated and not adopted for now: Neon's transaction pooler forces a per-query transaction under Prisma (double round trips), which doesn't compose with interactive or batch transactions.
+
+**Roles.** `User.role` is the *platform* role. Organisation roles live on memberships:
+
+| Org role | Can |
+|---|---|
+| `ORG_OWNER` | Everything below, and grant or remove owner/admin. The last owner can't be removed or demoted. |
+| `ORG_ADMIN` | Manage every org course; add, update or remove teachers and learners |
+| `TEACHER` | Create courses in the org and manage their own |
+| `LEARNER` | Browse and enrol in the org's courses |
+
+### GET /api/organizations/mine
+The signed-in user's active memberships: `[{ role, organization: { id, name, slug, type } }]`. Used by the org switcher.
+
+### GET /api/org/members · POST /api/org/members · PATCH /api/org/members/:id · DELETE /api/org/members/:id
+Requires `X-Org-Id`, plus `ORG_OWNER` or `ORG_ADMIN`.
+- **Add:** `POST { email, role }` adds an existing account, or reactivates a revoked membership. `409` if they're already a member.
+- **Change role:** `PATCH { role }`.
+- **Remove:** `DELETE` revokes the membership. Access ends on the member's next request.
+
+Only owners can assign or change owner/admin roles (`403` otherwise). A membership id from another org answers `404`.
+
+### Invitations
+
+People without an account can be invited by email.
+- **Tokens:** single use, valid for 7 days. Only a SHA-256 of the token is stored.
+- **Who can accept:** only the account with the invited email address.
+- **Role rules:** the same as `POST /api/org/members`.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `POST /api/org/invitations { email, role }` | org owner/admin | Emails `<APP_URL>/invite?token=…`. Re-inviting replaces the earlier invitation. `409` if already a member; `503` if no email provider. |
+| `GET /api/org/invitations` | org owner/admin | Pending invitations (never tokens) |
+| `DELETE /api/org/invitations/:id` | org owner/admin | Revoke. Another org's id answers `404`. |
+| `GET /api/invitations/preview?token=` | anyone with the link | `{ organization: { name, type }, role, email, expiresAt }`, for the invite page |
+| `POST /api/invitations/accept { token }` | signed in | `403` if the account's email differs from the invitation; `404` for used, revoked or expired links. Creates or reactivates the membership with the invited role. |
+
+### GET /api/admin/organizations · POST /api/admin/organizations  *(platform ADMIN)*
+`POST { name, slug, type, ownerEmail }` creates an organisation with an existing account as `ORG_OWNER`.
+- `type`: `SCHOOL` \| `UNIVERSITY` \| `COMPANY` \| `TRAINING_PROVIDER` \| `OTHER`.
+- `slug` must be unique (`409` if taken).
+
+`GET` lists organisations with member and course counts.
+
+---
+
+## Audit log
+
+An append-only record of privileged and security-relevant actions (who, what, which entity, which org, IP, user agent, when). Recorded actions:
+- **Organisations:** org created.
+- **Members:** added, role changed (from → to), revoked.
+- **Invitations:** created, revoked, accepted.
+- **Instructor applications:** approved or rejected.
+- **Courses:** published or unpublished, featuring changed.
+- **Accounts:** password changed or reset, logout on all devices.
+- **Operator scripts:** `admin:grant` role grants.
+
+Entries never contain passwords or tokens. A database trigger rejects updates. A failed audit write is reported to the server log and never fails the user's action.
+
+| Endpoint | Who | Notes |
+|---|---|---|
+| `GET /api/admin/audit-logs?action=&actorId=&organizationId=&page=&limit=` | platform ADMIN | Every entry, newest first, `limit` ≤ 50 |
+| `GET /api/org/audit-logs?action=&actorId=&page=&limit=` | org owner/admin | The current organisation only, whatever `organizationId` is passed |
 
 ---
 

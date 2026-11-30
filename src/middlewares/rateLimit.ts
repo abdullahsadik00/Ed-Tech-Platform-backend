@@ -98,6 +98,7 @@ export const AUTH_LIMITS = {
   refreshPerSession: { windowMs: 15 * MINUTE, limit: 30 },
   passwordEmailPerIp: { windowMs: 60 * MINUTE, limit: 10 },
   passwordEmailPerEmail: { windowMs: 60 * MINUTE, limit: 3 },
+  invitationTokenPerIp: { windowMs: 15 * MINUTE, limit: 120 },
 } as const;
 
 // Failed logins are limited per IP (spraying) and per account (credential stuffing
@@ -130,3 +131,12 @@ export const passwordEmailLimiters = [
   makeLimiter({ name: 'pwemail-ip', ...AUTH_LIMITS.passwordEmailPerIp, key: (req) => `ip:${req.ip}` }),
   makeLimiter({ name: 'pwemail-email', ...AUTH_LIMITS.passwordEmailPerEmail, key: emailKey }),
 ];
+
+// Opening and accepting invitations. Tokens are 256-bit, so guessing isn't a
+// concern; this only stops floods. It's generous because a whole class or team
+// may accept invitations from one school or office network.
+export const invitationTokenLimiter = makeLimiter({
+  name: 'invite-token-ip',
+  ...AUTH_LIMITS.invitationTokenPerIp,
+  key: (req) => `ip:${req.ip}`,
+});

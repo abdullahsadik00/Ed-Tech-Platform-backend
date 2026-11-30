@@ -26,6 +26,10 @@ async function main() {
     return;
   }
   await prisma.user.update({ where: { id: user.id }, data: { role: 'ADMIN' } });
+  // Operator action from the command line: no signed-in actor, so actorId is null.
+  await prisma.auditLog.create({
+    data: { action: 'user.role_granted', entityType: 'User', entityId: String(user.id), metadata: { from: user.role, to: 'ADMIN', via: 'admin:grant script' } },
+  });
   console.log(`User ${user.id}: role ${user.role} -> ADMIN.`);
 }
 

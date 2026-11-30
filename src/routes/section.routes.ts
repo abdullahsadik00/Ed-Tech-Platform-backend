@@ -5,7 +5,8 @@ import {
   deleteSection,
 } from '../controllers/section.controller';
 import { createSubSection } from '../controllers/subsection.controller';
-import { authenticate, requireRole } from '../middlewares/auth';
+import { authenticate } from '../middlewares/auth';
+import { requireAuthor } from '../services/tenant.service';
 
 const router = Router();
 validateIdParams(router, 'id', 'sectionId');
@@ -13,20 +14,20 @@ validateIdParams(router, 'id', 'sectionId');
 router.put(
   '/:id',
   authenticate,
-  requireRole('INSTRUCTOR', 'ADMIN'),
+  requireAuthor,
   updateSection
 );
 router.delete(
   '/:id',
   authenticate,
-  requireRole('INSTRUCTOR', 'ADMIN'),
+  requireAuthor,
   deleteSection
 );
 
 router.post(
   '/:sectionId/subsections',
   authenticate,
-  requireRole('INSTRUCTOR', 'ADMIN'),
+  requireAuthor,
   createSubSection
 );
 

@@ -4,6 +4,8 @@ import { Prisma, Level, EnrollmentStatus } from '@prisma/client';
 import prisma from '../config/prisma';
 import { CustomError } from '../utils/CustomError';
 import { httpsUrl, onlyProvided } from '../utils/validation';
+import { audit } from '../services/audit.service';
+import { assertInTenant, canAuthor, canManageCourse, isOrgManager, tenantOrgId, tenantWhere } from '../services/tenant.service';
 
 const courseSchema = z.object({
   title: z.string().min(3),
@@ -70,7 +72,7 @@ export const createCourse = async (
   next: NextFunction
 ) => {
   try {
-    if (req.user?.role !== 'INSTRUCTOR' && req.user?.role !== 'ADMIN') {
+    if (!canAuthor(req)) {
       throw new CustomError(403, 'Only instructors can create courses');
     }
 
@@ -81,7 +83,9 @@ export const createCourse = async (
       data: {
         ...validatedData,
         slug: generateSlug(validatedData.title),
-        instructor: { connect: { id: req.user.id } },
+        instructor: { connect: { id: req.user!.id } },
+        // Tenant comes only from the verified context, never from the body (CLAUDE.md §3).
+        ...(tenantOrgId(req) !== null && { organization: { connect: { id: tenantOrgId(req)! } } }),
         tags: {
           create: validatedData.tags?.map((tagId) => ({
             tag: { connect: { id: tagId } },
@@ -144,6 +148,8 @@ export const getCourses = async (
 
     const where: Prisma.CourseWhereInput = {
       published: true,
+      // Marketplace context lists marketplace courses only; an org lists its own.
+      ...tenantWhere(req),
       ...(level && { level: level as Level }),
       ...(featured && { featured: featured === 'true' }),
       ...(search && {
@@ -199,8 +205,8 @@ export const updateCourse = async (
   try {
     const id = Number(req.params.id);
     const course = await prisma.course.findUnique({ where: { id } });
-    if (!course) throw new CustomError(404, 'Course not found');
-    if (req.user?.role !== 'ADMIN' && course.instructorId !== req.user!.id) {
+    assertInTenant(course, req);
+    if (!canManageCourse(req, course!)) {
       throw new CustomError(403, 'You do not own this course');
     }
 
@@ -208,6 +214,9 @@ export const updateCourse = async (
     const updateSchema = courseSchema.partial().omit({ tags: true, subjects: true, prerequisites: true, requirements: true, learningOutcomes: true });
     const data = onlyProvided(updateSchema.parse(req.body), req.body);
     const updated = await prisma.course.update({ where: { id }, data });
+    if ('featured' in data && data.featured !== course!.featured) {
+      await audit(req, { action: 'course.featured_changed', entityType: 'Course', entityId: id, metadata: { featured: updated.featured } });
+    }
 
     res.json({ success: true, data: updated });
   } catch (error) {
@@ -226,8 +235,8 @@ export const publishCourse = async (
       where: { id },
       include: { sections: { include: { subSections: true } } },
     });
-    if (!course) throw new CustomError(404, 'Course not found');
-    if (req.user?.role !== 'ADMIN' && course.instructorId !== req.user!.id) {
+    assertInTenant(course, req);
+    if (!course || !canManageCourse(req, course)) {
       throw new CustomError(403, 'You do not own this course');
     }
 
@@ -244,6 +253,7 @@ export const publishCourse = async (
       },
     });
 
+    await audit(req, { action: updated.published ? 'course.published' : 'course.unpublished', entityType: 'Course', entityId: id });
     res.json({ success: true, data: updated });
   } catch (error) {
     next(error);
@@ -256,8 +266,10 @@ export const getInstructorCourses = async (
   next: NextFunction
 ) => {
   try {
+    // Org owners and admins see every course of their organisation; everyone else
+    // sees their own courses in the current tenant.
     const courses = await prisma.course.findMany({
-      where: { instructorId: req.user!.id },
+      where: { ...tenantWhere(req), ...(!isOrgManager(req) && { instructorId: req.user!.id }) },
       include: {
         _count: { select: { enrollments: true, sections: true } },
       },
@@ -309,8 +321,9 @@ export const getCourseById = async (
 
     // Drafts are visible only to their instructor and admins; everyone else
     // gets the same 404 as a missing course.
-    const isOwnerOrAdmin =
-      req.user?.role === 'ADMIN' || req.user?.id === course?.instructorId;
+    // Another tenant's course is indistinguishable from a missing one.
+    assertInTenant(course, req);
+    const isOwnerOrAdmin = !!req.user && canManageCourse(req, course!);
     if (!course || (!course.published && !isOwnerOrAdmin)) {
       throw new CustomError(404, 'Course not found');
     }

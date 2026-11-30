@@ -42,6 +42,12 @@ model Course {
   // Relations
   instructor       User                    @relation("InstructorCourses", fields: [instructorId], references: [id])
   instructorId     Int
+  // Tenant (SEC-20). null = public marketplace course; otherwise private to that
+  // organisation. Always set by the server from the verified tenant context.
+  // Restrict: deleting an organisation must never turn its private courses into
+  // public marketplace courses (which SetNull would do).
+  organization     Organization?           @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  organizationId   Int?
   enrollments      Enrollment[]
   sections         Section[]
   reviews          RatingAndReview[]
@@ -60,6 +66,7 @@ model Course {
 
   @@index([status, published])
   @@index([featured])
+  @@index([organizationId, published])
 }
 
 model User {
@@ -110,6 +117,8 @@ model User {
   deviceTokens          DeviceToken[]
   sessions              Session[]
   instructorApplications InstructorApplication[] @relation("ApplicantApplications")
+  memberships            Membership[]
+  sentInvitations        Invitation[] @relation("InvitedBy")
   reviewedApplications   InstructorApplication[] @relation("ReviewerApplications")
 }
 
@@ -296,8 +305,12 @@ model Enrollment {
   course      Course       @relation(fields: [courseId], references: [id])
   courseId    Int
   certificate Certificate?
+  // Copied from the course at enrollment time; null for marketplace enrollments.
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  organizationId Int?
 
   @@unique([userId, courseId])
+  @@index([organizationId])
 }
 
 model CourseProgress {
@@ -567,6 +580,84 @@ model InstructorApplication {
   @@index([userId])
 }
 
+// ---------- Multi-tenancy (SEC-20, roadmap 2.8) ----------
+// An institution or company. Its courses and enrollments are private to it.
+// `User.role` stays the PLATFORM role (ADMIN, INSTRUCTOR = approved marketplace
+// instructor, STUDENT). Roles inside an organisation live on Membership, so the
+// two kinds of permission never mix (CLAUDE.md §3).
+model Organization {
+  id        Int              @id @default(autoincrement())
+  name      String
+  slug      String           @unique
+  type      OrganizationType @default(OTHER)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  memberships Membership[]
+  courses     Course[]
+  enrollments Enrollment[]
+  invitations Invitation[]
+}
+
+// A user's role in one organisation. Users can belong to several organisations.
+model Membership {
+  id             Int              @id @default(autoincrement())
+  role           OrgRole          @default(LEARNER)
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  revokedAt      DateTime?
+
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         Int
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId Int
+
+  @@unique([userId, organizationId])
+  @@index([organizationId, status])
+}
+
+// An emailed invitation to join an organisation. Single use; only a SHA-256 of
+// the token is stored. Only the account with the invited email can accept it.
+model Invitation {
+  id             Int       @id @default(autoincrement())
+  email          String
+  role           OrgRole   @default(LEARNER)
+  tokenHash      String    @unique
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId Int
+  invitedBy      User?        @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+  invitedById    Int?
+
+  @@index([organizationId, email])
+}
+
+// Append-only record of privileged and security-relevant actions (SEC-13).
+// actorId and organizationId are plain ids, not foreign keys: the log must outlive
+// the rows it describes and must never block deletions. A trigger in the migration
+// rejects UPDATEs; DELETE stays possible for a retention policy.
+model AuditLog {
+  id             Int      @id @default(autoincrement())
+  action         String
+  entityType     String
+  entityId       String?
+  actorId        Int?
+  organizationId Int?
+  ipAddress      String?
+  userAgent      String?
+  metadata       Json?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+}
+
 model LoginHistory {
   id            Int      @id @default(autoincrement())
   ipAddress     String
@@ -699,6 +790,26 @@ enum Role {
   STUDENT
   MODERATOR
   SUPPORT
+}
+
+enum OrganizationType {
+  SCHOOL
+  UNIVERSITY
+  COMPANY
+  TRAINING_PROVIDER
+  OTHER
+}
+
+enum OrgRole {
+  ORG_OWNER
+  ORG_ADMIN
+  TEACHER
+  LEARNER
+}
+
+enum MembershipStatus {
+  ACTIVE
+  REVOKED
 }
 
 enum ApplicationStatus {

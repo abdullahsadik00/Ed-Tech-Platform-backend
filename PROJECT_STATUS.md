@@ -54,12 +54,57 @@ See `.env.example`.
 - `email_verification_expiry`
 - `instructor_applications`: includes a hand-written partial unique index; see the note in `schema.prisma`.
 
-## Open backend issues
+## Phase 2, step 1: tenancy foundation (branch `feature/multi-tenancy`, stacked on `feature/enterprise-hardening`)
+
+| Commit | Change |
+|---|---|
+| `9c49708` | `Organization`, `Membership` (org roles), nullable `organizationId` on Course and Enrollment (`RESTRICT` on delete); verified `X-Org-Id` tenant context; tenant-scoped courses, curriculum, enrollment and progress |
+| `7095f89` | Org management endpoints; 34-case cross-tenant isolation matrix |
+| `dbb47f3` | Global rate limit answers in the JSON envelope |
+
+**Tests executed 2026-11-29:**
+- **Integration:** **160/160**, including the isolation matrix. Mutation check: removing tenant filters fails 4 (listing) and 13 (single course) tests.
+- **Browser e2e** through the prod-like stack: tenancy **14/14**, Phase 1 regression **18/18**.
+
+**Migration:** `multi_tenancy`, additive. Existing rows stay `organizationId = null`, which is the marketplace, so behaviour is unchanged.
+
+**Structured logging (done):** pino/pino-http JSON logs.
+- One line per request: request id, method, path, status, latency, user and org.
+- `X-Request-Id` is returned on every response, and a safe upstream id is reused.
+- Cookies, `Authorization`, `Set-Cookie`, password and token fields are redacted. Query strings are never logged.
+- Unexpected errors are logged with the request id.
+- Tests: `tests/logging.test.ts` (4).
+
+**Audit log (done, SEC-13):**
+- Append-only `AuditLog`, with a trigger blocking updates and no foreign keys, so it survives deletions.
+- Records org, membership, invitation, instructor-review, course publish/feature, password and logout-all events, and `admin:grant`.
+- Admin and org-scoped read endpoints.
+- Tests: `tests/audit.test.ts` (12).
+
+**Email invitations (done, backend):**
+- Single-use hashed tokens, valid 7 days; only the invited email can accept; same role rules as adding members; resend and revoke.
+- New `Invitation` model (additive migration).
+- Tests: `tests/invitations.test.ts` (13).
+- The frontend invite page is still to come.
+
+**Second isolation layer (done):** the Prisma tenant guard (`src/config/tenantGuard.ts`) with per-request `AsyncLocalStorage` context. It scopes Course, Enrollment, Section, SubSection, CourseProgress and SubSectionProgress, and refuses creates outside the tenant. Tests: `tests/tenantGuard.test.ts` (9).
+
+Mutation check:
+- Service-layer filters disabled: the isolation matrix still passes **34/34** on the guard alone.
+- Both layers disabled: it fails.
+
+Postgres RLS was evaluated and deferred, because the transaction pooler forces a per-query transaction under Prisma. See `docs/API.md`.
+
+**Not yet done:**
+- Guardian links
+- Seat licences, cohorts and org reports
+
+
 
 | ID | Issue | Location |
 |---|---|---|
 | SEC-20 | No tenant model (High for B2B) | `prisma/schema.prisma` |
-| SEC-13 | No audit log of privileged actions | — |
+| SEC-13 | Audit log: done on `feature/multi-tenancy` (append-only, admin and org views) | — |
 | BUG-05 | Progress % stale after curriculum change; `completedAt` never set | `src/controllers/progress.controller.ts` |
 | BUG-06 | Unpublishing locks enrolled learners out | `src/controllers/course.controller.ts` |
 | — | Signup reveals whether an email is registered (kept for UX; rate limited) | `src/controllers/auth.controller.ts` |

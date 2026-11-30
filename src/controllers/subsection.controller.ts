@@ -1,7 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import prisma from '../config/prisma';
+import { Request as Req } from 'express';
 import { CustomError } from '../utils/CustomError';
+import { assertInTenant, canManageCourse } from '../services/tenant.service';
 import { httpsUrl, onlyProvided } from '../utils/validation';
 
 const subSectionSchema = z.object({
@@ -22,17 +24,15 @@ const subSectionSchema = z.object({
 
 const updateSubSectionSchema = subSectionSchema.partial();
 
-async function assertInstructorOwnsSection(
-  sectionId: number,
-  userId: number,
-  userRole: string
-) {
+/** The section's course must be in the request's tenant, and the caller must be allowed to manage it. */
+async function assertCanManageSection(sectionId: number, req: Req) {
   const section = await prisma.section.findUnique({
     where: { id: sectionId },
-    include: { course: { select: { instructorId: true } } },
+    include: { course: { select: { instructorId: true, organizationId: true } } },
   });
   if (!section) throw new CustomError(404, 'Section not found');
-  if (userRole !== 'ADMIN' && section.course.instructorId !== userId) {
+  assertInTenant(section.course, req, 'Section');
+  if (!canManageCourse(req, section.course)) {
     throw new CustomError(403, 'You do not own this course');
   }
   return section;
@@ -45,7 +45,7 @@ export const createSubSection = async (
 ) => {
   try {
     const sectionId = Number(req.params.sectionId);
-    await assertInstructorOwnsSection(sectionId, req.user!.id, req.user!.role);
+    await assertCanManageSection(sectionId, req);
 
     const data = subSectionSchema.parse(req.body);
     const subSection = await prisma.subSection.create({
@@ -68,11 +68,7 @@ export const updateSubSection = async (
     const subSection = await prisma.subSection.findUnique({ where: { id } });
     if (!subSection) throw new CustomError(404, 'SubSection not found');
 
-    await assertInstructorOwnsSection(
-      subSection.sectionId,
-      req.user!.id,
-      req.user!.role
-    );
+    await assertCanManageSection(subSection.sectionId, req);
 
     const data = onlyProvided(updateSubSectionSchema.parse(req.body), req.body);
     const updated = await prisma.subSection.update({ where: { id }, data });
@@ -93,11 +89,7 @@ export const deleteSubSection = async (
     const subSection = await prisma.subSection.findUnique({ where: { id } });
     if (!subSection) throw new CustomError(404, 'SubSection not found');
 
-    await assertInstructorOwnsSection(
-      subSection.sectionId,
-      req.user!.id,
-      req.user!.role
-    );
+    await assertCanManageSection(subSection.sectionId, req);
 
     // Clean up progress references before deleting. SubSectionProgress rows
     // cascade automatically; the legacy CourseProgress.subSectionId pointer
