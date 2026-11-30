@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import { createHttpLogger } from './lib/logger';
 import prisma from './config/prisma';
+import { accountRoutes } from './routes/account.routes';
 import { authRoutes } from './routes/auth.routes';
 import { courseRoutes } from './routes/course.routes';
 import { sectionRoutes } from './routes/section.routes';
@@ -76,6 +77,7 @@ app.get('/api/ready', async (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/account', accountRoutes);
 app.use('/api/courses', courseRoutes);
 app.use('/api/sections', sectionRoutes);
 app.use('/api/subsections', subSectionRoutes);

@@ -23,6 +23,9 @@ export const clientIp = () => {
   return `10.${(ipCounter >> 16) & 255}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
 };
 
+/** Agreement to the terms, as every signup must send (SEC-17). */
+export const CONSENT = { acceptTerms: true, termsVersion: '2026-11-30' } as const;
+
 export async function signUp(role: 'STUDENT' | 'INSTRUCTOR' = 'STUDENT') {
   counter += 1;
   const email = `${role.toLowerCase()}${counter}@test.dev`;
@@ -31,7 +34,7 @@ export async function signUp(role: 'STUDENT' | 'INSTRUCTOR' = 'STUDENT') {
   const res = await api()
     .post('/api/auth/signup')
     .set('X-Forwarded-For', clientIp())
-    .send({ firstName: 'Test', lastName: 'User', email, password: 'correct-horse-42', role });
+    .send({ firstName: 'Test', lastName: 'User', email, password: 'correct-horse-42', role, ...CONSENT });
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
   const { access, refresh } = sessionCookies(res);
   const id = res.body.data.user.id as number;

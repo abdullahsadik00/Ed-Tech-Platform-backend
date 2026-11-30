@@ -36,14 +36,17 @@ import {
   signAccessToken,
 } from '../services/session.service';
 import { audit } from '../services/audit.service';
+import { maybeSweepExpiredData } from '../services/retention.service';
 
-const PUBLIC_USER_SELECT = {
+export const PUBLIC_USER_SELECT = {
   id: true,
   email: true,
   firstName: true,
   lastName: true,
   role: true,
   isEmailVerified: true,
+  bio: true,
+  avatar: true,
 } as const;
 
 const metaOf = (req: Request) => ({
@@ -73,7 +76,7 @@ function setSessionCookies(res: Response, tokens: { accessToken: string; refresh
   }
 }
 
-function clearSessionCookies(res: Response) {
+export function clearSessionCookies(res: Response) {
   const secure = cookieSecure();
   res.clearCookie(ACCESS_COOKIE, { httpOnly: true, secure, sameSite: 'lax', path: '/api' });
   res.clearCookie(REFRESH_COOKIE, { httpOnly: true, secure, sameSite: 'strict', path: REFRESH_COOKIE_PATH });
@@ -119,6 +122,10 @@ const signupSchema = z.object({
   // accepted, so older clients keep working, but it opens an application for an
   // admin to review instead of granting the role. ADMIN is never self-assignable.
   role: z.enum(['STUDENT', 'INSTRUCTOR']).default('STUDENT'),
+  // Agreement to the terms and privacy policy (including parent/guardian consent for
+  // under-18s), and which version of them was shown (SEC-17).
+  acceptTerms: z.literal(true, { message: 'Please agree to the terms and privacy policy' }),
+  termsVersion: z.string().trim().min(1).max(32),
 });
 
 export const signUp = async (req: Request, res: Response, next: NextFunction) => {
@@ -133,12 +140,14 @@ export const signUp = async (req: Request, res: Response, next: NextFunction) =>
     const breached = await breachedPasswordError(validatedData.password);
     if (breached) throw new CustomError(400, 'Validation failed', [breached]);
 
-    const { role: requestedRole, ...profile } = validatedData;
+    const { role: requestedRole, acceptTerms: _accepted, termsVersion, ...profile } = validatedData;
     const hashedPassword = await hashPassword(validatedData.password);
     const user = await prisma.user.create({
       data: {
         ...profile,
         password: hashedPassword,
+        termsAcceptedAt: new Date(),
+        termsVersion,
         role: 'STUDENT',
         ...(requestedRole === 'INSTRUCTOR' && {
           instructorApplications: { create: { motivation: 'Requested at sign-up.' } },
@@ -208,6 +217,7 @@ export const login = async (req: Request, res: Response, next: NextFunction) => 
       },
     });
 
+    maybeSweepExpiredData();
     const extra = await startSession(req, res, user.id);
     const { id, email, firstName, lastName, role, isEmailVerified } = user;
     res.status(200).json({

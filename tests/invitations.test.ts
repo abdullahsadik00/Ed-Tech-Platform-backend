@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import prisma from '../src/config/prisma';
 import { setMailerForTests, testMailer } from '../src/lib/mailer';
-import { api, auth, clientIp, resetDb, sessionCookies, signUp } from './helpers';
+import { api, auth, clientIp, resetDb, sessionCookies, signUp, CONSENT } from './helpers';
 
 type U = Awaited<ReturnType<typeof signUp>>;
 let admin: U, owner: U, orgAdmin: U, learner: U, otherOwner: U;
@@ -99,7 +99,7 @@ describe('accepting invitations', () => {
   it('a new person signs up with the invited email and joins with the invited role', async () => {
     const token = await invite('joiner@example.com', 'TEACHER');
     const signup = await api().post('/api/auth/signup').set('X-Forwarded-For', clientIp())
-      .send({ firstName: 'Jo', lastName: 'Iner', email: 'joiner@example.com', password: 'correct-horse-42' });
+      .send({ ...CONSENT, firstName: 'Jo', lastName: 'Iner', email: 'joiner@example.com', password: 'correct-horse-42' });
     const session = sessionCookies(signup).access;
     const res = await api().post('/api/invitations/accept').set({ ...auth(session), 'X-Forwarded-For': clientIp() }).send({ token });
     expect(res.status).toBe(200);

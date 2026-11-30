@@ -28,7 +28,9 @@ export type AuditAction =
   | 'course.published'
   | 'course.unpublished'
   | 'course.featured_changed'
-  | 'user.role_granted';
+  | 'user.role_granted'
+  | 'account.exported'
+  | 'account.deleted';
 
 export type AuditEvent = {
   action: AuditAction;
