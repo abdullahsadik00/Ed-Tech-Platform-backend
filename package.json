@@ -9,6 +9,8 @@
     "start": "node dist/index.js",
     "postinstall": "prisma generate",
     "db:seed": "prisma db seed",
+    "report:unsafe-media": "ts-node scripts/report-unsafe-media.ts",
+    "admin:grant": "ts-node scripts/grant-admin.ts",
     "vercel-build": "prisma migrate deploy && prisma db seed && tsc",
     "test": "vitest run",
     "test:watch": "vitest"
@@ -19,16 +21,18 @@
   "dependencies": {
     "@prisma/client": "^6.2.1",
     "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
+    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/jsonwebtoken": "^9.0.7",

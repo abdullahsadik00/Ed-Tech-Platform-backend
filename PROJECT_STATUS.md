@@ -1,0 +1,72 @@
+# Project Status: Backend
+
+**Last updated:** 2026-11-28 (after Phase 1) · **Assessed commit:** `4e28df2` + Phase 0/1 branch
+**System-wide status, scores and roadmap** live in the frontend repo: `PROJECT_STATUS.md`, `docs/ENTERPRISE_READINESS.md`, `docs/ENTERPRISE_ROADMAP.md` and `docs/audit/`. This file tracks backend-specific status only.
+
+**Backend score:** 3.0 / 5 after Phase 1 (confidence: high). **Security (system):** 2.0, capped by SEC-20 (tenancy); all other audit Highs are closed.
+
+## Phase 0 (on branch `feature/enterprise-hardening`, not yet merged)
+
+| Commit | Change |
+|---|---|
+| `ef53aad` | Id and catalog-query validation (400s instead of 500s), `limit ≤ 50`, Prisma/body-parser errors mapped to 404/409/400/413, enrollment race → 409 |
+| `ec110d6` | Banned and deactivated accounts blocked at login (403) and on every request (401) (SEC-04) |
+| `5280b92` | https-only media URLs (SEC-01); lesson content gated by entitlement with a `locked` flag (SEC-02); curriculum ordered (BUG-01); read-only `npm run report:unsafe-media` |
+| `e818c71` | Demo seed on Vercel only when `DEMO_MODE=true` (SEC-12) |
+| `9adecfa` | express 4.22.3, jws 3.2.3, zod 4.6; partial updates keep unsent fields; CI `npm audit --audit-level=high` |
+
+**Tests executed 2026-11-28 (clean `npm ci`, Postgres 16):** `tsc` ✅ · audit gate ✅ · **64/64** integration tests ✅ (was 22). The new security tests fail on the pre-Phase-0 code (16 of 20), so they guard real regressions.
+
+**API contract changes** (documented in `docs/API.md`):
+- invalid ids or filters → 400
+- `limit` > 50 → 400
+- lesson `content`/`downloadUrl`/`transcript` may be `null`, with a new `locked` flag
+- disabled-account login → 403
+- malformed JSON → 400; oversize → 413
+
+**Deploy note:** set `DEMO_MODE=true` on the public demo Vercel project if it should keep resetting demo data. Never set it where real users exist.
+
+## Phase 1 (on branch, not yet merged)
+
+| Commit | Change |
+|---|---|
+| `e8aece1` | httpOnly cookie sessions (`Session` table), refresh rotation with replay detection, `/auth/me`, `/refresh`, `/logout`, `/logout-all`, CSRF Origin check, HS256 pinned, `JWT_SECRET` ≥ 32, legacy Bearer behind `LEGACY_BEARER_TOKEN` |
+| `e661ba8` | Postgres-backed rate limits (login per account and IP, signup, refresh); failed-login audit; timing-safe unknown email |
+| `00fa193` | Forgot/reset/change password, email verification, password policy and breach check, bcrypt 12 with upgrade; Resend mailer |
+| `77a5303`, `19603a9` | Instructor applications with admin review; signup always STUDENT; featuring admin-only; `npm run admin:grant` |
+
+**Tests executed 2026-11-28 (clean `npm ci`, Postgres 16):** `tsc` ✅ · audit gate ✅ · **125/125** ✅.
+
+**Breaking API change:** login/signup no longer return `token`, unless `LEGACY_BEARER_TOKEN=true`. Clients must send cookies (`credentials: 'include'`). Full details in `docs/API.md`; the rollout order is in the frontend repo's `PROJECT_STATUS.md`.
+
+**New env vars:**
+- `JWT_SECRET`: must be ≥ 32 characters, or the server won't start.
+- `APP_URL`: frontend URL for links in emails.
+- `RESEND_API_KEY`, `EMAIL_FROM`: the email provider.
+- `LEGACY_BEARER_TOKEN`: rollout window only.
+- `COOKIE_SECURE`, `TRUST_PROXY`, `PASSWORD_BREACH_CHECK`: optional overrides.
+
+See `.env.example`.
+
+**Migrations (all additive):**
+- `auth_sessions`
+- `rate_limit_buckets`
+- `email_verification_expiry`
+- `instructor_applications`: includes a hand-written partial unique index; see the note in `schema.prisma`.
+
+## Open backend issues
+
+| ID | Issue | Location |
+|---|---|---|
+| SEC-20 | No tenant model (High for B2B) | `prisma/schema.prisma` |
+| SEC-13 | No audit log of privileged actions | — |
+| BUG-05 | Progress % stale after curriculum change; `completedAt` never set | `src/controllers/progress.controller.ts` |
+| BUG-06 | Unpublishing locks enrolled learners out | `src/controllers/course.controller.ts` |
+| — | Signup reveals whether an email is registered (kept for UX; rate limited) | `src/controllers/auth.controller.ts` |
+
+## Change log
+| Date | Change | By |
+|---|---|---|
+| 2026-11-28 | Phase 1 identity hardening (5 commits); tests 64 → 125. | Claude Code |
+| 2026-11-28 | Phase 0 backend fixes (5 commits); tests 22 → 64. | Claude Code |
+| 2026-11-28 | Read-only assessment; CLAUDE.md and this file added. No application code changed. | Claude Code |

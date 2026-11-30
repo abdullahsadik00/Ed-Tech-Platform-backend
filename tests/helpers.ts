@@ -16,17 +16,53 @@ export async function resetDb() {
 
 let counter = 0;
 
+let ipCounter = 0;
+/** A distinct client IP (via X-Forwarded-For; the app trusts one proxy hop). */
+export const clientIp = () => {
+  ipCounter += 1;
+  return `10.${(ipCounter >> 16) & 255}.${(ipCounter >> 8) & 255}.${ipCounter & 255}`;
+};
+
 export async function signUp(role: 'STUDENT' | 'INSTRUCTOR' = 'STUDENT') {
   counter += 1;
   const email = `${role.toLowerCase()}${counter}@test.dev`;
+  // Each helper user signs up from its own client address, as distinct real users
+  // would, so the per-IP signup limit applies without throttling the whole suite.
   const res = await api()
     .post('/api/auth/signup')
-    .send({ firstName: 'Test', lastName: 'User', email, password: 'secret123', role });
+    .set('X-Forwarded-For', clientIp())
+    .send({ firstName: 'Test', lastName: 'User', email, password: 'correct-horse-42', role });
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${JSON.stringify(res.body)}`);
-  return { email, token: res.body.data.token as string, id: res.body.data.user.id as number };
+  const { access, refresh } = sessionCookies(res);
+  const id = res.body.data.user.id as number;
+  // Signup always creates a student (SEC-05). Instructors normally come from an
+  // approved application; tests set the role directly to get the same end state.
+  if (role === 'INSTRUCTOR') await prisma.user.update({ where: { id }, data: { role: 'INSTRUCTOR' } });
+  return { email, token: access, refreshToken: refresh, id };
 }
 
-export const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+type CookieResponse = { headers: Record<string, string | string[] | undefined> };
+
+/** Raw Set-Cookie headers of a response. */
+export function setCookies(res: CookieResponse): string[] {
+  const header = res.headers['set-cookie'];
+  return Array.isArray(header) ? header : header ? [header] : [];
+}
+
+/** Values of the access and refresh cookies set by a response ('' when absent or cleared). */
+export function sessionCookies(res: CookieResponse) {
+  const value = (name: string) => {
+    const cookie = setCookies(res).find((c) => c.startsWith(`${name}=`));
+    return cookie ? decodeURIComponent(cookie.split(';')[0].slice(name.length + 1)) : '';
+  };
+  return { access: value('access_token'), refresh: value('refresh_token') };
+}
+
+/** Authenticates a request the way the browser does: with the httpOnly access cookie. */
+export const auth = (accessToken: string) => ({ Cookie: `access_token=${accessToken}` });
+
+/** Sends the refresh cookie, as the browser does on /api/auth/* requests. */
+export const refreshCookie = (refreshToken: string) => ({ Cookie: `refresh_token=${refreshToken}` });
 
 export const validCourse = {
   title: 'Intro to Testing',

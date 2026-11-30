@@ -28,5 +28,6 @@ jobs:
           node-version: 20.x
           cache: npm
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high # fail on known high/critical advisories in production deps
       - run: npx tsc --noEmit
       - run: npm test # integration tests against the Postgres service

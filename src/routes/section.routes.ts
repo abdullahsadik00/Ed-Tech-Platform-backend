@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { validateIdParams } from '../middlewares/validate';
 import {
   updateSection,
   deleteSection,
@@ -7,6 +8,7 @@ import { createSubSection } from '../controllers/subsection.controller';
 import { authenticate, requireRole } from '../middlewares/auth';
 
 const router = Router();
+validateIdParams(router, 'id', 'sectionId');
 
 router.put(
   '/:id',

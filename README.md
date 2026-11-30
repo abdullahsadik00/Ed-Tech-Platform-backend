@@ -13,17 +13,18 @@ Pairs with the [Ed-Tech Platform frontend](https://github.com/abdullahsadik00/Ed
 Runs on Vercel as a serverless Express function, with PostgreSQL on Neon. Each production deploy runs `vercel-build`:
 
 1. `prisma migrate deploy` applies pending migrations over the direct (unpooled) connection.
-2. `prisma db seed` (`prisma/seed.ts`) upserts the demo student and instructor and rebuilds the three demo courses.
+2. `prisma db seed` (`prisma/seed.ts`) upserts the demo student and instructor and rebuilds the three demo courses. **On Vercel this only happens when `DEMO_MODE=true`.** Without it the step is skipped, because the seed deletes all enrollments and progress on the demo courses. Set `DEMO_MODE=true` only on the public demo project, never on a database with real users.
 3. `tsc` builds the app.
 
-Production environment variables: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` (from the Neon integration), `JWT_SECRET`, and `CLIENT_URL` (comma-separated allowed origins).
+Production environment variables: `DATABASE_URL` and `DATABASE_URL_UNPOOLED` (from the Neon integration), `JWT_SECRET`, and `CLIENT_URL` (comma-separated allowed origins), plus `DEMO_MODE=true` on the demo deployment only.
 
 ## Tech stack
 
 - **Node.js** + **Express** + **TypeScript**
 - **PostgreSQL** via **Prisma ORM** (`prisma/schema.prisma`)
 - **Zod** for request validation
-- **JWT** (`jsonwebtoken`) auth + **bcrypt** password hashing
+- **Cookie sessions**: httpOnly access/refresh cookies, server-side `Session` table with refresh rotation and reuse detection; **bcrypt** (cost 12) password hashing
+- Postgres-backed rate limits on auth endpoints; password reset and email verification via a pluggable mailer (Resend)
 - **Helmet**, **CORS**, and **express-rate-limit** for hardening
 
 ## Project layout
@@ -91,10 +92,14 @@ NODE_ENV="development"               # optional
 ### Scripts
 
 ```bash
-npm run dev      # ts-node dev server with reload
+npm run dev      # ts-node dev server
 npm run build    # tsc compile to dist/
 npm start        # run compiled dist/index.js
+npm run admin:grant -- someone@example.com   # make an existing account ADMIN (admins can't sign up)
+npm run report:unsafe-media                  # read-only: list stored non-https media URLs
 ```
+
+In development, emails (verification, password reset) are printed to the server console.
 
 Useful Prisma commands:
 
@@ -115,6 +120,14 @@ Integration tests (Vitest + Supertest) call the real Express app against a real 
 - **Visibility:** drafts are hidden from the public catalog and from everyone except their instructor
 - **Enrollment:** free courses only, exactly once, no drafts
 - **Progress:** percentage tracking, idempotent completion, lessons from other courses rejected
+- **Security:** https-only media URLs (no `javascript:`/`data:`), lesson content withheld from users who aren't entitled, banned and deactivated accounts blocked at login and on every request
+- **Validation:** bad ids and catalog filters return 400 (not 500), page size capped at 50, malformed JSON is 400 and oversized bodies 413, concurrent enrollment is 409
+- **Updates:** partial `PUT`s leave unsent fields unchanged
+- **Ordering:** sections and lessons come back in curriculum order
+- **Sessions:** cookie attributes, refresh rotation and replay detection, logout / logout-all, legacy Bearer flag, CSRF Origin check, algorithm pinning, minimum secret length
+- **Rate limits:** per-account and per-IP login throttling, signup and refresh limits, shared Postgres counters, failed-login audit trail
+- **Account lifecycle:** password policy and breach check, cost upgrade, forgot/reset, change password, email verification
+- **Instructor approval:** signup never grants instructor, application and admin review (including concurrent decisions), admin-only featuring, `admin:grant`
 
 ```bash
 createdb edtech_test

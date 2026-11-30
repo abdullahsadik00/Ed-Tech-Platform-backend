@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { validateIdParams } from '../middlewares/validate';
 import {
   getCourseProgress,
   markSubSectionComplete,
@@ -6,6 +7,7 @@ import {
 import { authenticate } from '../middlewares/auth';
 
 const router = Router();
+validateIdParams(router, 'courseId', 'subSectionId');
 
 router.get('/:courseId', authenticate, getCourseProgress);
 router.post(

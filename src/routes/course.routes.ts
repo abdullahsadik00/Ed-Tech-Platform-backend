@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { validateIdParams } from '../middlewares/validate';
 import {
   createCourse,
   getCourses,
@@ -17,6 +18,7 @@ import {
 import { authenticate, optionalAuthenticate, requireRole } from '../middlewares/auth';
 
 const router = Router();
+validateIdParams(router, 'id', 'courseId');
 
 router.get('/', getCourses);
 router.get(
