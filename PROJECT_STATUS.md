@@ -1,6 +1,6 @@
 # Project Status: Backend
 
-**Last updated:** 2026-11-30 · Phase 0, Phase 1 and Phase 2 multi-tenancy merged to `main` (BE #1, #2). **On branch:** `feature/curriculum-reorder`.
+**Last updated:** 2026-11-30 · Phase 0, Phase 1 and Phase 2 multi-tenancy merged to `main` (BE #1, #2). Curriculum reorder merged (#3). **On branch:** `feature/e2e-ci`.
 **System-wide status, scores and roadmap** live in the frontend repo: `PROJECT_STATUS.md`, `docs/ENTERPRISE_READINESS.md`, `docs/ENTERPRISE_ROADMAP.md` and `docs/audit/`. This file tracks backend-specific status only.
 
 **Backend score:** 3.0 / 5 after Phase 1 (confidence: high). **Security (system):** 2.0, capped by SEC-20 (tenancy); all other audit Highs are closed.
@@ -112,6 +112,7 @@ Postgres RLS was evaluated and deferred, because the transaction pooler forces a
 ## Change log
 | Date | Change | By |
 |---|---|---|
+| 2026-11-30 | `feature/e2e-ci`: CI also runs the frontend's Playwright suite against this backend; CodeQL, Dependabot, least-privilege token, push CI limited to `main`, `SECURITY.md`. No API or schema change. | Claude Code |
 | 2026-11-30 | Merged #1 and #2 to `main`. `feature/curriculum-reorder`: `PUT /api/courses/:courseId/sections/order` and `PUT /api/sections/:sectionId/subsections/order`, one transaction each, owner and tenant checked. Tests 201 → 208. | Claude Code |
 | 2026-11-28 | Phase 1 identity hardening (5 commits); tests 64 → 125. | Claude Code |
 | 2026-11-28 | Phase 0 backend fixes (5 commits); tests 22 → 64. | Claude Code |
