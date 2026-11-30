@@ -4,7 +4,7 @@ import {
   updateSection,
   deleteSection,
 } from '../controllers/section.controller';
-import { createSubSection } from '../controllers/subsection.controller';
+import { createSubSection, reorderSubSections } from '../controllers/subsection.controller';
 import { authenticate } from '../middlewares/auth';
 import { requireAuthor } from '../services/tenant.service';
 
@@ -29,6 +29,13 @@ router.post(
   authenticate,
   requireAuthor,
   createSubSection
+);
+
+router.put(
+  '/:sectionId/subsections/order',
+  authenticate,
+  requireAuthor,
+  reorderSubSections
 );
 
 export { router as sectionRoutes };
