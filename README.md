@@ -134,7 +134,11 @@ createdb edtech_test
 DATABASE_URL="postgresql://localhost:5432/edtech_test" npm test
 ```
 
-CI runs the suite on every push against a Postgres 16 service container.
+CI runs the suite on every pull request and on `main` against a Postgres 16 service container.
+It also runs the frontend's Playwright end-to-end tests (from the frontend's `main`) against
+this backend, so an API change that breaks the UI fails before it merges. CodeQL scans
+both repositories, and Dependabot proposes dependency updates weekly. To report a
+vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Notes on scope
 
