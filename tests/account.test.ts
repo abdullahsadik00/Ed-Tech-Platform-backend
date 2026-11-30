@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import prisma from '../src/config/prisma';
 import { setMailerForTests, testMailer } from '../src/lib/mailer';
 import { setBreachCheckerForTests } from '../src/services/password.service';
-import { api, auth, clientIp, resetDb, sessionCookies, signUp } from './helpers';
+import { api, auth, clientIp, resetDb, sessionCookies, signUp, CONSENT } from './helpers';
 
 beforeAll(resetDb);
 beforeEach(() => {
@@ -30,21 +30,21 @@ const login = (email: string, password: string) =>
 describe('password policy', () => {
   it('requires at least 10 characters for new passwords', async () => {
     const res = await post('/api/auth/signup').set('X-Forwarded-For', clientIp())
-      .send({ firstName: 'Short', lastName: 'Pass', email: 'short@test.dev', password: 'nine-char' });
+      .send({ ...CONSENT, firstName: 'Short', lastName: 'Pass', email: 'short@test.dev', password: 'nine-char' });
     expect(res.status).toBe(400);
     expect(res.body.errors).toContainEqual(expect.objectContaining({ field: 'password' }));
   });
 
   it('rejects passwords longer than bcrypt can hash (72 bytes)', async () => {
     const res = await post('/api/auth/signup').set('X-Forwarded-For', clientIp())
-      .send({ firstName: 'Long', lastName: 'Pass', email: 'long@test.dev', password: 'é'.repeat(40) });
+      .send({ ...CONSENT, firstName: 'Long', lastName: 'Pass', email: 'long@test.dev', password: 'é'.repeat(40) });
     expect(res.status).toBe(400);
   });
 
   it('rejects passwords found in breach data', async () => {
     setBreachCheckerForTests(async (p) => p === 'password1234');
     const res = await post('/api/auth/signup').set('X-Forwarded-For', clientIp())
-      .send({ firstName: 'Breach', lastName: 'Ed', email: 'breach@test.dev', password: 'password1234' });
+      .send({ ...CONSENT, firstName: 'Breach', lastName: 'Ed', email: 'breach@test.dev', password: 'password1234' });
     expect(res.status).toBe(400);
     expect(res.body.errors[0].message).toMatch(/data breach/);
   });
@@ -170,7 +170,7 @@ describe('email verification', () => {
   it('signup still succeeds when email is unavailable', async () => {
     setMailerForTests(null);
     const res = await post('/api/auth/signup').set('X-Forwarded-For', clientIp())
-      .send({ firstName: 'No', lastName: 'Mail', email: 'nomail@test.dev', password: 'correct-horse-42' });
+      .send({ ...CONSENT, firstName: 'No', lastName: 'Mail', email: 'nomail@test.dev', password: 'correct-horse-42' });
     expect(res.status).toBe(201);
   });
 });

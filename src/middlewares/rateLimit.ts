@@ -99,6 +99,8 @@ export const AUTH_LIMITS = {
   passwordEmailPerIp: { windowMs: 60 * MINUTE, limit: 10 },
   passwordEmailPerEmail: { windowMs: 60 * MINUTE, limit: 3 },
   invitationTokenPerIp: { windowMs: 15 * MINUTE, limit: 120 },
+  accountExportPerUser: { windowMs: 60 * MINUTE, limit: 5 },
+  accountDeletePerUser: { windowMs: 15 * MINUTE, limit: 5 },
 } as const;
 
 // Failed logins are limited per IP (spraying) and per account (credential stuffing
@@ -139,4 +141,20 @@ export const invitationTokenLimiter = makeLimiter({
   name: 'invite-token-ip',
   ...AUTH_LIMITS.invitationTokenPerIp,
   key: (req) => `ip:${req.ip}`,
+});
+
+// Data export assembles everything a person has; a few per hour is plenty.
+export const accountExportLimiter = makeLimiter({
+  name: 'account-export',
+  ...AUTH_LIMITS.accountExportPerUser,
+  key: (req) => `user:${req.user?.id ?? req.ip}`,
+  message: 'You can download your data a few times an hour. Please try again later.',
+});
+
+// Deleting the account needs the password; failed attempts are limited like logins.
+export const accountDeleteLimiter = makeLimiter({
+  name: 'account-delete',
+  ...AUTH_LIMITS.accountDeletePerUser,
+  key: (req) => `user:${req.user?.id ?? req.ip}`,
+  failuresOnly: true,
 });

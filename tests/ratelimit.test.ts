@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import prisma from '../src/config/prisma';
 import { AUTH_LIMITS } from '../src/middlewares/rateLimit';
-import { api, clientIp, refreshCookie, resetDb, signUp } from './helpers';
+import { api, clientIp, refreshCookie, resetDb, signUp, CONSENT } from './helpers';
 
 beforeAll(resetDb);
 
@@ -59,11 +59,11 @@ describe('signup and refresh throttling', () => {
     const ip = '198.51.100.9';
     for (let i = 0; i < AUTH_LIMITS.signupPerIp.limit; i++) {
       const res = await api().post('/api/auth/signup').set('X-Forwarded-For', ip)
-        .send({ firstName: 'Rate', lastName: 'Limit', email: `rl${i}@test.dev`, password: 'correct-horse-42' });
+        .send({ ...CONSENT, firstName: 'Rate', lastName: 'Limit', email: `rl${i}@test.dev`, password: 'correct-horse-42' });
       expect(res.status).toBe(201);
     }
     const blocked = await api().post('/api/auth/signup').set('X-Forwarded-For', ip)
-      .send({ firstName: 'Rate', lastName: 'Limit', email: 'rl-extra@test.dev', password: 'correct-horse-42' });
+      .send({ ...CONSENT, firstName: 'Rate', lastName: 'Limit', email: 'rl-extra@test.dev', password: 'correct-horse-42' });
     expect(blocked.status).toBe(429);
   });
 

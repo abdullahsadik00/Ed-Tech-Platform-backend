@@ -42,8 +42,10 @@ Creates a **student** account, starts a session (sets cookies) and emails a veri
 
 **Request body:**
 ```json
-{ "firstName": "Aanya", "lastName": "Sharma", "email": "aanya@example.com", "password": "at-least-10-chars", "role": "STUDENT" }
+{ "firstName": "Aanya", "lastName": "Sharma", "email": "aanya@example.com", "password": "at-least-10-chars", "role": "STUDENT", "acceptTerms": true, "termsVersion": "2026-11-30" }
 ```
+
+- `acceptTerms`: **required, must be `true`** (since 2026-11-30). Agreement to the terms and privacy policy, including parent or guardian consent for under-18s. The time and `termsVersion` (the version the page showed) are stored on the user.
 
 - `password`: 10+ characters, at most 72 bytes, and not in known breaches (Have I Been Pwned, k-anonymity; skipped if that service is unreachable).
 - `role`: optional, `STUDENT` (default) or `INSTRUCTOR`. **`INSTRUCTOR` does not grant the role.** It opens a pending instructor application for an admin to review. `ADMIN` is rejected.
@@ -112,6 +114,56 @@ Requires a session. `{ "currentPassword": "...", "newPassword": "..." }`. `400` 
 ### POST /api/auth/resend-verification
 
 Requires a session. Emails a new verification link, or returns `{ alreadyVerified: true }`. `503` if no email provider is configured.
+
+---
+
+## Your account (privacy)
+
+The signed-in person's own account. There are no ids in the path; it's always "me".
+
+### PATCH /api/account/profile
+
+Updates any of `firstName`, `lastName` (2–50 characters), `bio` (up to 1000; `null` or `""` clears it) and `avatar` (an https URL; `null` or `""` clears it). Only the fields sent change. Any other field (for example `email` or `role`) is a 400. Returns `{ user }`, with the same shape as `/api/auth/me`.
+
+### GET /api/account/export
+
+Everything the platform holds about you, across every organisation you belong to, as a JSON download (`Content-Disposition: attachment`, `Cache-Control: no-store`). Covered:
+- account, profile and organisations;
+- enrolments, progress, reviews, certificates and notes;
+- teaching applications and courses taught;
+- invitations you sent;
+- sessions, sign-in history and your own audit events.
+
+Never included: password and token hashes, refresh-token hashes and device push tokens. Each export is written to the audit log. Rate limit: 5 per hour.
+
+### POST /api/account/delete
+
+```json
+{ "password": "current password", "confirm": "DELETE" }
+```
+
+Deletes the account by **anonymising** it, in one transaction:
+- **Removed:** sessions (everywhere), sign-in history, device tokens, notifications, notes, bookmarks, certificates, the profile and teaching applications.
+- **Revoked:** organisation memberships, and pending invitations addressed to the person.
+- **Anonymised:** the name becomes "Deleted user", the email becomes an undeliverable placeholder (so the address can sign up again), and the account is disabled.
+- **Kept:** courses they published, enrolments and progress, so other people's records stay valid. Audit entries are kept for their retention period and hold ids only.
+
+Clears the session cookies.
+
+Errors:
+- `400`: wrong password, or `confirm` isn't `DELETE`;
+- `409`: you're the only active owner of an organisation (make someone else an owner first);
+- `429`: after 5 failed attempts in 15 minutes.
+
+### Retention
+
+`npm run retention:sweep` deletes:
+- sign-in history older than 90 days;
+- audit entries older than 365 days;
+- sessions that expired or were revoked more than 30 days ago;
+- stale rate-limit buckets.
+
+The API also runs the sweep in the background after a sign-in, at most every 6 hours per instance, so no scheduler is required. The numbers are in `src/config/legal.ts` and in the privacy policy.
 
 ---
 

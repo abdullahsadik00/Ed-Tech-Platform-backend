@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'child_process';
 import prisma from '../src/config/prisma';
-import { api, auth, clientIp, resetDb, sessionCookies, signUp, validCourse } from './helpers';
+import { api, auth, clientIp, resetDb, sessionCookies, signUp, validCourse, CONSENT } from './helpers';
 
 let admin: Awaited<ReturnType<typeof signUp>>;
 
@@ -18,7 +18,7 @@ const apply = (token: string, body: object = { motivation: MOTIVATION }) =>
 describe('signup never grants instructor (SEC-05)', () => {
   it('role INSTRUCTOR at signup creates a student with a pending application', async () => {
     const res = await api().post('/api/auth/signup').set('X-Forwarded-For', clientIp())
-      .send({ firstName: 'Would', lastName: 'Teach', email: 'wouldteach@test.dev', password: 'correct-horse-42', role: 'INSTRUCTOR' });
+      .send({ ...CONSENT, firstName: 'Would', lastName: 'Teach', email: 'wouldteach@test.dev', password: 'correct-horse-42', role: 'INSTRUCTOR' });
     expect(res.status).toBe(201);
     expect(res.body.data.user.role).toBe('STUDENT');
     expect(res.body.data.instructorApplication).toEqual({ status: 'PENDING' });
@@ -30,7 +30,7 @@ describe('signup never grants instructor (SEC-05)', () => {
 
   it('ADMIN can never be requested at signup', async () => {
     const res = await api().post('/api/auth/signup').set('X-Forwarded-For', clientIp())
-      .send({ firstName: 'Evil', lastName: 'Admin', email: 'eviladmin@test.dev', password: 'correct-horse-42', role: 'ADMIN' });
+      .send({ ...CONSENT, firstName: 'Evil', lastName: 'Admin', email: 'eviladmin@test.dev', password: 'correct-horse-42', role: 'ADMIN' });
     expect(res.status).toBe(400);
   });
 });
