@@ -18,6 +18,7 @@ import {
 } from '../controllers/enrollment.controller';
 import { authenticate, optionalAuthenticate } from '../middlewares/auth';
 import { requireAuthor } from '../services/tenant.service';
+import { getCourseLearners } from '../controllers/learners.controller';
 
 const router = Router();
 validateIdParams(router, 'id', 'courseId');
@@ -63,6 +64,8 @@ router.put(
   requireAuthor,
   reorderSections
 );
+
+router.get('/:courseId/learners', authenticate, requireAuthor, getCourseLearners);
 
 router.post('/:courseId/enroll', authenticate, enrollInCourse);
 router.get('/:courseId/enrollment', authenticate, checkEnrollment);
