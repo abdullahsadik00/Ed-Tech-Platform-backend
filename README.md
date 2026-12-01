@@ -137,10 +137,10 @@ DATABASE_URL="postgresql://localhost:5432/edtech_test" npm test
 **Demo coaching centre** for pitches and the walkthrough video:
 
 ```bash
-APP_URL=https://your-frontend.vercel.app npm run demo:centre
+DEMO_CENTRE_PASSWORD='choose-a-password' APP_URL=https://your-frontend.vercel.app npm run demo:centre
 ```
 
-It creates "Sharma Classes": an owner, 2 teachers, 12 students, 2 batch courses and varied progress. It only runs when you run it, never on deploy, and refuses if the centre already exists. All accounts use example.com emails. The shared password comes from `DEMO_CENTRE_PASSWORD`, or a random one is printed once.
+It creates "Sharma Classes": an owner, 2 teachers, 12 students, 2 batch courses and varied progress. It only runs when you run it, never on deploy, and refuses if the centre already exists. All accounts use example.com emails. They share the password you set in `DEMO_CENTRE_PASSWORD`, which is required and never printed.
 
 CI runs the suite on every pull request and on `main` against a Postgres 16 service container.
 It also runs the frontend's Playwright end-to-end tests (from the frontend's `main`) against

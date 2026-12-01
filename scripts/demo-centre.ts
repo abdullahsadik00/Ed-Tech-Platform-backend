@@ -2,12 +2,12 @@
 // walkthrough video: an owner, two teachers, twelve students, two batch courses and
 // varied progress, so the Learners view has something real to show.
 //
-//   APP_URL=https://your-frontend npm run demo:centre
+//   DEMO_CENTRE_PASSWORD=… APP_URL=https://your-frontend npm run demo:centre
 //
 // - Never runs on deploy; only when you run it.
 // - Refuses if the centre already exists (it never overwrites or deletes anything).
-// - All accounts use example.com addresses. The shared password is DEMO_CENTRE_PASSWORD
-//   if set, otherwise a random one printed once at the end.
+// - All accounts use example.com addresses and share the password you set in
+//   DEMO_CENTRE_PASSWORD (required; the script never prints it).
 import crypto from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../src/services/password.service';
@@ -80,6 +80,12 @@ const courses = [
 const finishedPattern = [6, 6, 5, 5, 4, 4, 3, 3, 2, 1, 0, 0];
 
 async function main() {
+  const password = process.env.DEMO_CENTRE_PASSWORD ?? '';
+  if (password.length < 10) {
+    console.error('Set DEMO_CENTRE_PASSWORD (at least 10 characters) to the password the demo accounts should use.');
+    process.exitCode = 1;
+    return;
+  }
   const appUrl = (process.env.APP_URL ?? '').replace(/\/$/, '');
   if (!/^https?:\/\//.test(appUrl)) {
     console.error('Set APP_URL to the frontend URL (used for the course thumbnails), e.g. APP_URL=https://your-app.vercel.app');
@@ -99,8 +105,6 @@ async function main() {
     return;
   }
 
-  const generated = !process.env.DEMO_CENTRE_PASSWORD;
-  const password = process.env.DEMO_CENTRE_PASSWORD ?? crypto.randomBytes(9).toString('base64url');
   const passwordHash = await hashPassword(password);
   const now = Date.now();
 
@@ -188,9 +192,7 @@ async function main() {
   console.log(`  Owner:    ${owner.email}`);
   console.log(`  Teachers: ${teachers.maths.email}, ${teachers.physics.email}`);
   console.log(`  Students: ${students[0].email} … ${students[students.length - 1].email}`);
-  console.log(generated
-    ? `  Password (all accounts, shown once): ${password}`
-    : '  Password: the value of DEMO_CENTRE_PASSWORD');
+  console.log('  Password: the value of DEMO_CENTRE_PASSWORD');
   console.log('Sign in as the owner, switch to "Sharma Classes", then open a course and choose Learners.');
 }
 
