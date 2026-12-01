@@ -429,6 +429,32 @@ Check if the authenticated user is enrolled in a course.
 
 ## Sections
 
+### GET /api/courses/:courseId/learners
+
+For the people who manage a course: its teacher, or the organisation's owners and admins. Platform admins can also see marketplace courses. Lists the enrolled learners, how far each has got, and which lessons they finished. Query: `page` (default 1) and `limit` (1–100, default 50).
+
+```json
+{
+  "success": true,
+  "data": {
+    "course": { "id": 12, "title": "Class 10 Maths: Batch A" },
+    "lessons": [{ "id": 40, "title": "Linear equations", "section": "Week 1: Algebra" }],
+    "learners": [{
+      "userId": 7, "name": "Diya Nair", "email": "diya@example.com", "status": "ACTIVE",
+      "enrolledAt": "…", "lastActivity": "…",
+      "completedLessons": 5, "totalLessons": 6, "progress": 83, "completedLessonIds": [40, 41, 42, 43, 44]
+    }],
+    "pagination": { "total": 12, "page": 1, "limit": 50, "pages": 1 }
+  }
+}
+```
+
+- **Progress** is computed from finished lessons that still exist, so it's always current.
+- **`email`** is included only for organisation courses, whose managers already see their members' emails. A marketplace instructor sees names only.
+- **Errors:** `403` if you don't manage the course; `404` if the course isn't in the current organisation.
+
+---
+
 ### POST /api/courses/:courseId/sections
 
 Add a section to a course. Requires ownership.
