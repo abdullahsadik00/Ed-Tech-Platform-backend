@@ -34,8 +34,8 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/edtech_test?schema=public
       DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/edtech_test?schema=public
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 20.x
           cache: npm
@@ -68,8 +68,8 @@ jobs:
       DATABASE_URL_UNPOOLED: postgresql://postgres:postgres@localhost:5432/edtech_e2e?schema=public
       BACKEND_DIR: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: abdullahsadik00/Ed-Tech-Platform-frontend
           ref: main
@@ -79,7 +79,7 @@ jobs:
         run: |
           if [ -f frontend/e2e/playwright.config.ts ]; then echo "present=true" >> "$GITHUB_OUTPUT";
           else echo "::notice::The frontend's main branch has no e2e suite yet; skipping."; fi
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.suite.outputs.present == 'true'
         with:
           node-version: 20.x
@@ -95,7 +95,7 @@ jobs:
       - if: steps.suite.outputs.present == 'true'
         run: npm run e2e
         working-directory: frontend
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
